@@ -260,12 +260,26 @@ public partial class MainWindow : Window
 
     private void ExitApplication()
     {
+        if (_reallyExiting) return;
         _reallyExiting = true;
-        _uiTimer.Stop();
-        _trayIcon.Visible = false;
-        _trayIcon.Dispose();
-        _service.Dispose();
-        System.Windows.Application.Current.Shutdown();
+
+        try { _uiTimer.Stop(); } catch { }
+        try { Hide(); } catch { }
+        try
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        }
+        catch { }
+
+        // Dispose network & audio capture with a hard 600ms ceiling so Kestrel/WinForms never leave a zombie process
+        var disposeTask = Task.Run(() =>
+        {
+            try { _service.Dispose(); } catch { }
+        });
+        disposeTask.Wait(600);
+
+        Environment.Exit(0);
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
