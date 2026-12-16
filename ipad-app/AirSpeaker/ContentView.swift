@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ContentView: View {
     @StateObject private var engine = AudioReceiverEngine()
@@ -7,29 +8,72 @@ struct ContentView: View {
 
     @State private var manualIP: String = ""
     @State private var hasAutoConnected = false
+    @State private var showDeskMode = false
+    @State private var keepScreenAwake = false
 
     var body: some View {
-        ZStack {
-            MD3.surface.ignoresSafeArea()
+        GeometryReader { geo in
+            let isLandscape = geo.size.width > 720
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    topAppBar
-                    heroCard
-                    pairedDevicesCard
-                    discoveredDevicesCard
-                    tuningCard
-                    manualConnectCard
+            ZStack {
+                MD3.surface.ignoresSafeArea()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        topAppBar
+
+                        if isLandscape {
+                            HStack(alignment: .top, spacing: 18) {
+                                VStack(spacing: 16) {
+                                    heroCard
+                                    deskModeLauncherCard
+                                    tuningCard
+                                }
+                                .frame(maxWidth: .infinity)
+
+                                VStack(spacing: 16) {
+                                    pairedDevicesCard
+                                    discoveredDevicesCard
+                                    manualConnectCard
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        } else {
+                            VStack(spacing: 16) {
+                                heroCard
+                                deskModeLauncherCard
+                                pairedDevicesCard
+                                discoveredDevicesCard
+                                tuningCard
+                                manualConnectCard
+                            }
+                            .frame(maxWidth: 680)
+                        }
+                    }
+                    .padding(.horizontal, isLandscape ? 28 : 20)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: 1240)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-                .frame(maxWidth: 680)
-                .frame(maxWidth: .infinity)
             }
         }
         .preferredColorScheme(.dark)
-        .onAppear { discovery.start() }
-        .onDisappear { discovery.stop() }
+        .fullScreenCover(isPresented: $showDeskMode) {
+            DeskModeView(engine: engine, isPresented: $showDeskMode)
+        }
+        .onAppear {
+            discovery.start()
+            UIApplication.shared.isIdleTimerDisabled = keepScreenAwake
+        }
+        .onDisappear {
+            discovery.stop()
+        }
+        .onChange(of: keepScreenAwake) { awake in
+            UIApplication.shared.isIdleTimerDisabled = awake || showDeskMode
+        }
+        .onChange(of: showDeskMode) { desk in
+            UIApplication.shared.isIdleTimerDisabled = keepScreenAwake || desk
+        }
         .onChange(of: discovery.servers) { servers in
             guard pairing.autoConnectPaired, !hasAutoConnected, !engine.isConnected else { return }
             if let match = servers.first(where: { pairing.isPaired(ip: $0.ip) }) {
@@ -55,12 +99,24 @@ struct ContentView: View {
                 Text("AirSpeaker")
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(MD3.onSurface)
-                Text("Wi-Fi 低延迟无线音响 · 支持后台/息屏播放")
+                Text("Wi-Fi 低延迟无线音响 · 后台保活 & 拾音灯大屏时钟")
                     .font(.caption)
                     .foregroundColor(MD3.onSurfaceVariant)
             }
 
             Spacer()
+
+            Button {
+                showDeskMode = true
+            } label: {
+                Label("拾音灯时钟", systemImage: "clock.fill")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(MD3.primaryContainer)
+                    .foregroundColor(MD3.onPrimaryContainer)
+                    .clipShape(Capsule())
+            }
 
             HStack(spacing: 6) {
                 Circle()
@@ -80,13 +136,13 @@ struct ContentView: View {
 
     // MARK: - MD3 Hero Playing Card
     private var heroCard: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(engine.isConnected ? engine.connectedServerName : "未连接 Windows 设备")
                         .font(.title3.bold())
                         .foregroundColor(MD3.onSurface)
-                    Text(engine.isConnected ? "48 kHz 立体声 · 息屏后台保活已开启" : "请从下方选择局域网设备进行配对连接")
+                    Text(engine.isConnected ? "48 kHz 立体声 · 后台与息屏保活运行中" : "请从设备列表选择局域网电脑进行配对连接")
                         .font(.caption)
                         .foregroundColor(engine.isConnected ? MD3.onPrimaryContainer : MD3.onSurfaceVariant)
                 }
@@ -118,6 +174,20 @@ struct ContentView: View {
                 }
             }
 
+            // Mini live pickup spectrum bar inside hero card
+            HStack(alignment: .bottom, spacing: 4) {
+                ForEach(0..<engine.spectrumBands.count, id: \.self) { idx in
+                    let h = max(0.08, CGFloat(engine.spectrumBands[idx]))
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(engine.isConnected ? MD3.primary : MD3.outline.opacity(0.35))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36 * h)
+                        .animation(.easeOut(duration: 0.08), value: h)
+                }
+            }
+            .frame(height: 38, alignment: .bottom)
+            .padding(.horizontal, 4)
+
             HStack(spacing: 10) {
                 md3StatBox(title: "当前缓冲", value: "\(engine.bufferMs) ms")
                 md3StatBox(title: "已收数据包", value: "\(engine.packetsReceived)")
@@ -125,6 +195,41 @@ struct ContentView: View {
             }
         }
         .md3Card(background: engine.isConnected ? MD3.primaryContainer : MD3.surfaceContainer)
+    }
+
+    // MARK: - Desk Mode Launcher Card
+    private var deskModeLauncherCard: some View {
+        Button {
+            showDeskMode = true
+        } label: {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(MD3.primary)
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "waveform.and.magnifyingglass")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(MD3.onPrimary)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("进入桌面大屏时钟 & 24段拾音灯")
+                        .font(.subheadline.bold())
+                        .foregroundColor(MD3.onSurface)
+                    Text("全屏横竖自适应 · 自动保持屏幕常亮不息屏 · 4套拾音灯主题")
+                        .font(.caption)
+                        .foregroundColor(MD3.onSurfaceVariant)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.bold())
+                    .foregroundColor(MD3.primary)
+            }
+            .md3Card()
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Paired Devices Card
@@ -279,10 +384,10 @@ struct ContentView: View {
         .md3Card()
     }
 
-    // MARK: - Tuning Card
+    // MARK: - Tuning & Display Card
     private var tuningCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("音频与低延迟调节")
+            Text("音频与显示设置")
                 .font(.subheadline.bold())
                 .foregroundColor(MD3.primary)
 
@@ -310,6 +415,20 @@ struct ContentView: View {
                 Slider(value: $engine.volume, in: 0...1.5, step: 0.05)
                     .tint(MD3.primary)
             }
+
+            Divider().background(Color.white.opacity(0.08))
+
+            Toggle(isOn: $keepScreenAwake) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("主界面保持屏幕常亮")
+                        .font(.subheadline)
+                        .foregroundColor(MD3.onSurface)
+                    Text("开启后长时间不自动息屏（大屏时钟模式默认已开启）")
+                        .font(.caption)
+                        .foregroundColor(MD3.onSurfaceVariant)
+                }
+            }
+            .tint(MD3.primary)
         }
         .md3Card()
     }

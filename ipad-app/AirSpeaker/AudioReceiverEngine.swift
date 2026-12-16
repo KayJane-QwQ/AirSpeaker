@@ -19,6 +19,7 @@ final class AudioReceiverEngine: ObservableObject {
     @Published var bufferMs: Int = 0
     @Published var packetLossCount: Int = 0
     @Published var packetsReceived: Int = 0
+    @Published var spectrumBands: [Float] = Array(repeating: 0, count: AudioSpectrumAnalyzer.bandCount)
     @Published var targetLatencyMs: Double = 30 {
         didSet { ringBuffer.configure(targetMs: targetLatencyMs, volume: isPaused ? 0 : volume) }
     }
@@ -27,6 +28,7 @@ final class AudioReceiverEngine: ObservableObject {
     }
 
     private let ringBuffer = AudioRingBuffer()
+    private let spectrumAnalyzer = AudioSpectrumAnalyzer()
     private var audioEngine: AVAudioEngine?
     private var sourceNode: AVAudioSourceNode?
     private var connection: NWConnection?
@@ -34,6 +36,8 @@ final class AudioReceiverEngine: ObservableObject {
 
     private var keepAliveSource: DispatchSourceTimer?
     private var statsTimer: Timer?
+    private var spectrumTimer: Timer?
+    private var isInBackground: Bool = false
     private var shouldStayConnected: Bool = false
     private var isReconnecting: Bool = false
 
@@ -97,7 +101,7 @@ final class AudioReceiverEngine: ObservableObject {
         openUdpConnection()
 
         statsTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self else { return }
+            guard let self, !self.isInBackground else { return }
             self.bufferMs = self.ringBuffer.currentBufferMs()
             self.netQueue.async {
                 let rx = self.rawPacketsReceived
@@ -108,12 +112,26 @@ final class AudioReceiverEngine: ObservableObject {
                 }
             }
         }
+
+        spectrumTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            guard let self, !self.isInBackground else { return }
+            if self.isPaused {
+                self.spectrumBands = Array(repeating: 0, count: AudioSpectrumAnalyzer.bandCount)
+            } else {
+                self.spectrumBands = self.spectrumAnalyzer.currentBands()
+            }
+        }
     }
 
     func togglePause() {
         guard isConnected else { return }
         isPaused.toggle()
         ringBuffer.configure(targetMs: targetLatencyMs, volume: isPaused ? 0 : volume)
+        if !isPaused {
+            ringBuffer.reset()
+            ensureAudioEngineRunning()
+            netQueue.async { self.sendHelloOnNetQueue() }
+        }
         updateNowPlayingInfo()
     }
 
@@ -126,6 +144,10 @@ final class AudioReceiverEngine: ObservableObject {
 
         statsTimer?.invalidate()
         statsTimer = nil
+        spectrumTimer?.invalidate()
+        spectrumTimer = nil
+        spectrumAnalyzer.reset()
+        spectrumBands = Array(repeating: 0, count: AudioSpectrumAnalyzer.bandCount)
 
         netQueue.async { [weak self] in
             guard let self else { return }
@@ -259,12 +281,19 @@ final class AudioReceiverEngine: ObservableObject {
     private func ensureAudioEngineRunning() {
         guard shouldStayConnected else { return }
         do {
-            try AVAudioSession.sharedInstance().setActive(true)
-            if let engine = audioEngine, !engine.isRunning {
-                try engine.start()
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
+            try session.setActive(true)
+            if let engine = audioEngine {
+                if !engine.isRunning {
+                    engine.prepare()
+                    try engine.start()
+                }
+            } else {
+                try startAudioEngine()
             }
         } catch {
-            // Recreate engine if hardware configuration changed while backgrounded
+            // Recreate engine from scratch if hardware configuration changed while backgrounded
             audioEngine?.stop()
             audioEngine = nil
             sourceNode = nil
@@ -296,14 +325,18 @@ final class AudioReceiverEngine: ObservableObject {
         }
 
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.shouldStayConnected else { return }
+            guard let self else { return }
+            self.isInBackground = true
+            guard self.shouldStayConnected else { return }
             self.ensureAudioEngineRunning()
             self.updateNowPlayingInfo()
             self.netQueue.async { self.sendHelloOnNetQueue() }
         }
 
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, self.shouldStayConnected else { return }
+            guard let self else { return }
+            self.isInBackground = false
+            guard self.shouldStayConnected else { return }
             self.ensureAudioEngineRunning()
             self.netQueue.async { self.sendHelloOnNetQueue() }
         }
@@ -390,5 +423,8 @@ final class AudioReceiverEngine: ObservableObject {
 
         let pcmPayload = data.subdata(in: 16..<data.count)
         ringBuffer.pushPCM16(pcmPayload)
+        if !isInBackground {
+            spectrumAnalyzer.pushPCM16(pcmPayload)
+        }
     }
 }

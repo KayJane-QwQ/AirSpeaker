@@ -32,8 +32,14 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_IDENTITY="" \
             clean build
+
+      - name: Verify UIBackgroundModes in Info.plist
+        working-directory: ipad-app
+        run: |
+          plutil -p build/Build/Products/Release-iphoneos/AirSpeaker.app/Info.plist
+          plutil -p build/Build/Products/Release-iphoneos/AirSpeaker.app/Info.plist | grep -q '"audio"'
 
       - name: Package unsigned IPA
         working-directory: ipad-app
