@@ -30,13 +30,10 @@ struct DeskModeView: View {
     @ObservedObject var engine: AudioReceiverEngine
     @Binding var isPresented: Bool
 
-    @State private var now = Date()
     @State private var theme: PickupTheme = .aurora
     @State private var nightDim: Bool = false
     @State private var showControls: Bool = true
     @State private var peakHolds: [Float] = Array(repeating: 0, count: AudioSpectrumAnalyzer.bandCount)
-
-    private let clockTimer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
     private static let hmFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -78,38 +75,41 @@ struct DeskModeView: View {
                 VStack(spacing: isLandscape ? 20 : 32) {
                     Spacer(minLength: 8)
 
-                    // Giant Clock Section
-                    VStack(spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text(Self.hmFormatter.string(from: now))
-                                .font(.system(size: isLandscape ? min(geo.size.width * 0.17, 168) : min(geo.size.width * 0.24, 118), weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundColor(MD3.onSurface)
+                    // Giant Clock Section (TimelineView updates reliably even at 30fps visualizer redraws)
+                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                        let current = context.date
+                        VStack(spacing: 8) {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(Self.hmFormatter.string(from: current))
+                                    .font(.system(size: isLandscape ? min(geo.size.width * 0.17, 168) : min(geo.size.width * 0.24, 118), weight: .bold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundColor(MD3.onSurface)
 
-                            Text(Self.secFormatter.string(from: now))
-                                .font(.system(size: isLandscape ? min(geo.size.width * 0.055, 52) : min(geo.size.width * 0.08, 38), weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundColor(theme.accent)
-                        }
+                                Text(Self.secFormatter.string(from: current))
+                                    .font(.system(size: isLandscape ? min(geo.size.width * 0.055, 52) : min(geo.size.width * 0.08, 38), weight: .semibold, design: .rounded))
+                                    .monospacedDigit()
+                                    .foregroundColor(theme.accent)
+                            }
 
-                        HStack(spacing: 14) {
-                            Text(Self.dateFormatter.string(from: now))
-                                .font(.system(size: isLandscape ? 20 : 16, weight: .medium))
-                                .foregroundColor(MD3.onSurfaceVariant)
+                            HStack(spacing: 14) {
+                                Text(Self.dateFormatter.string(from: current))
+                                    .font(.system(size: isLandscape ? 20 : 16, weight: .medium))
+                                    .foregroundColor(MD3.onSurfaceVariant)
 
-                            if engine.isConnected {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(engine.isPaused ? MD3.outline : theme.accent)
-                                        .frame(width: 8, height: 8)
-                                    Text(engine.connectedServerName)
-                                        .font(.system(size: isLandscape ? 16 : 14, weight: .semibold))
-                                        .foregroundColor(MD3.onPrimaryContainer)
+                                if engine.isConnected {
+                                    HStack(spacing: 6) {
+                                        Circle()
+                                            .fill(engine.isPaused ? MD3.outline : theme.accent)
+                                            .frame(width: 8, height: 8)
+                                        Text(engine.connectedServerName)
+                                            .font(.system(size: isLandscape ? 16 : 14, weight: .semibold))
+                                            .foregroundColor(MD3.onPrimaryContainer)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 5)
+                                    .background(Color.white.opacity(0.08))
+                                    .clipShape(Capsule())
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.08))
-                                .clipShape(Capsule())
                             }
                         }
                     }
@@ -221,9 +221,6 @@ struct DeskModeView: View {
             }
         }
         .statusBar(hidden: true)
-        .onReceive(clockTimer) { t in
-            now = t
-        }
         .onChange(of: engine.spectrumBands) { bands in
             for i in 0..<min(bands.count, peakHolds.count) {
                 if bands[i] >= peakHolds[i] {

@@ -17,7 +17,7 @@ final class AudioRingBuffer {
 
     private var lock = os_unfair_lock_s()
 
-    init(capacityFrames: Int = 24000) {
+    init(capacityFrames: Int = 48000) {
         self.capacity = capacityFrames
         self.left = Array(repeating: 0, count: capacityFrames)
         self.right = Array(repeating: 0, count: capacityFrames)
@@ -27,7 +27,7 @@ final class AudioRingBuffer {
         os_unfair_lock_lock(&lock)
         let target = max(480, Int((targetMs / 1000.0) * 48000.0))
         self.targetFrames = target
-        self.maxFrames = target + 1440
+        self.maxFrames = min(capacity - 960, target + max(1440, target / 2))
         self.gain = volume
         os_unfair_lock_unlock(&lock)
     }

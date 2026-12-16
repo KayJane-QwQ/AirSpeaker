@@ -397,9 +397,9 @@ struct ContentView: View {
                     Spacer()
                     Text("\(Int(engine.targetLatencyMs)) ms").font(.subheadline.bold()).foregroundColor(MD3.primary)
                 }
-                Slider(value: $engine.targetLatencyMs, in: 15...100, step: 5)
+                Slider(value: $engine.targetLatencyMs, in: 15...200, step: 5)
                     .tint(MD3.primary)
-                Text("5GHz Wi-Fi 建议 25~35ms；后台/息屏若偶发抖动可适当调至 45ms。")
+                Text("看视频/游戏建议 25~45ms；纯听歌追求极致稳定可调至 100~200ms。")
                     .font(.caption)
                     .foregroundColor(MD3.onSurfaceVariant)
             }
