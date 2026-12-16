@@ -5,7 +5,11 @@ import MediaPlayer
 import UIKit
 
 /// Receives 48kHz stereo Int16 PCM over UDP and plays via AVAudioEngine + AVAudioSourceNode.
-/// Supports background & lock-screen playback, Now Playing info, remote controls, and interruption recovery.
+/// Engineered for rock-solid background & lock-screen playback on iPadOS 15/16+:
+/// - Uses AVAudioSession .longFormAudio policy + UIBackgroundModes audio
+/// - Uses DispatchSourceTimer on a background queue for UDP keepalive (never throttled by Main RunLoop)
+/// - Never spams Main Thread / SwiftUI on every UDP packet
+/// - Automatically heals UDP connection & AVAudioEngine across screen lock / interruptions / route changes
 final class AudioReceiverEngine: ObservableObject {
     @Published var isConnected: Bool = false
     @Published var isPaused: Bool = false
@@ -28,10 +32,17 @@ final class AudioReceiverEngine: ObservableObject {
     private var connection: NWConnection?
     private let netQueue = DispatchQueue(label: "airspeaker.udp", qos: .userInteractive)
 
-    private var keepAliveTimer: Timer?
+    private var keepAliveSource: DispatchSourceTimer?
     private var statsTimer: Timer?
+    private var shouldStayConnected: Bool = false
+    private var isReconnecting: Bool = false
+
     private var lastSeq: UInt32?
-    private var lastPort: UInt16 = 5555
+    private var rawPacketsReceived: Int = 0
+    private var rawPacketLossCount: Int = 0
+    private var activeHost: String = ""
+    private var activePort: UInt16 = 5555
+    private var localDeviceName: String = "iPad"
 
     init() {
         setupAudioSessionObservers()
@@ -46,62 +57,56 @@ final class AudioReceiverEngine: ObservableObject {
         disconnect()
 
         let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let nwPort = NWEndpoint.Port(rawValue: port) else {
+        guard !trimmed.isEmpty, NWEndpoint.Port(rawValue: port) != nil else {
             statusText = "无效的 IP 地址"
             return
         }
 
-        lastPort = port
+        shouldStayConnected = true
+        localDeviceName = UIDevice.current.name
+        activeHost = trimmed
+        activePort = port
         connectedHost = trimmed
         connectedServerName = serverName?.isEmpty == false ? serverName! : trimmed
         isPaused = false
         ringBuffer.reset()
         ringBuffer.configure(targetMs: targetLatencyMs, volume: volume)
-        lastSeq = nil
+
+        netQueue.async {
+            self.lastSeq = nil
+            self.rawPacketsReceived = 0
+            self.rawPacketLossCount = 0
+        }
         packetLossCount = 0
         packetsReceived = 0
 
         do {
             try startAudioEngine()
         } catch {
+            shouldStayConnected = false
             statusText = "音频引擎启动失败: \(error.localizedDescription)"
             return
         }
 
-        let conn = NWConnection(host: NWEndpoint.Host(trimmed), port: nwPort, using: .udp)
-        connection = conn
-
-        conn.stateUpdateHandler = { [weak self] state in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                switch state {
-                case .ready:
-                    self.isConnected = true
-                    self.statusText = "已连接 · \(self.connectedServerName)"
-                    self.sendHello()
-                    self.startReceiveLoop()
-                    self.updateNowPlayingInfo()
-                case .failed(let err):
-                    self.statusText = "连接失败: \(err.localizedDescription)"
-                    self.disconnect()
-                case .cancelled:
-                    self.isConnected = false
-                default:
-                    break
-                }
-            }
-        }
-
+        UIApplication.shared.beginReceivingRemoteControlEvents()
         statusText = "正在连接 \(connectedServerName)..."
-        conn.start(queue: netQueue)
+        isConnected = true
+        updateNowPlayingInfo()
 
-        keepAliveTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
-            self?.sendHello()
-        }
+        startKeepAliveTimer()
+        openUdpConnection()
 
-        statsTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+        statsTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.bufferMs = self.ringBuffer.currentBufferMs()
+            self.netQueue.async {
+                let rx = self.rawPacketsReceived
+                let loss = self.rawPacketLossCount
+                DispatchQueue.main.async {
+                    self.packetsReceived = rx
+                    self.packetLossCount = loss
+                }
+            }
         }
     }
 
@@ -113,15 +118,25 @@ final class AudioReceiverEngine: ObservableObject {
     }
 
     func disconnect() {
-        keepAliveTimer?.invalidate()
-        keepAliveTimer = nil
+        shouldStayConnected = false
+        isReconnecting = false
+
+        keepAliveSource?.cancel()
+        keepAliveSource = nil
+
         statsTimer?.invalidate()
         statsTimer = nil
 
-        if connection != nil {
-            sendControl("BYE")
-            connection?.cancel()
-            connection = nil
+        netQueue.async { [weak self] in
+            guard let self else { return }
+            if let conn = self.connection {
+                if let data = "BYE".data(using: .utf8) {
+                    conn.send(content: data, completion: .idempotent)
+                }
+                conn.stateUpdateHandler = nil
+                conn.cancel()
+                self.connection = nil
+            }
         }
 
         audioEngine?.stop()
@@ -129,19 +144,88 @@ final class AudioReceiverEngine: ObservableObject {
         sourceNode = nil
         ringBuffer.reset()
 
+        UIApplication.shared.endReceivingRemoteControlEvents()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+
         isConnected = false
         isPaused = false
         bufferMs = 0
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-
-        if statusText.hasPrefix("已连接") || statusText.hasPrefix("正在连接") {
+        if statusText.hasPrefix("已连接") || statusText.hasPrefix("正在连接") || statusText.hasPrefix("后台重连") {
             statusText = "已断开"
         }
     }
 
+    private func openUdpConnection() {
+        netQueue.async { [weak self] in
+            guard let self, self.shouldStayConnected else { return }
+            guard let nwPort = NWEndpoint.Port(rawValue: self.activePort) else { return }
+
+            if let old = self.connection {
+                old.stateUpdateHandler = nil
+                old.cancel()
+                self.connection = nil
+            }
+
+            let params = NWParameters.udp
+            params.serviceClass = .interactiveVoice
+            let conn = NWConnection(host: NWEndpoint.Host(self.activeHost), port: nwPort, using: params)
+            self.connection = conn
+
+            conn.stateUpdateHandler = { [weak self] state in
+                guard let self else { return }
+                switch state {
+                case .ready:
+                    self.isReconnecting = false
+                    self.sendHelloOnNetQueue()
+                    self.startReceiveLoop(on: conn)
+                    DispatchQueue.main.async {
+                        self.isConnected = true
+                        self.statusText = "已连接 · \(self.connectedServerName)"
+                        self.updateNowPlayingInfo()
+                    }
+                case .failed, .waiting:
+                    if self.shouldStayConnected {
+                        self.scheduleReconnect()
+                    }
+                default:
+                    break
+                }
+            }
+
+            conn.start(queue: self.netQueue)
+        }
+    }
+
+    private func scheduleReconnect() {
+        netQueue.async { [weak self] in
+            guard let self, self.shouldStayConnected, !self.isReconnecting else { return }
+            self.isReconnecting = true
+            DispatchQueue.main.async {
+                self.statusText = "后台重连中..."
+            }
+            self.netQueue.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                guard let self, self.shouldStayConnected else { return }
+                self.isReconnecting = false
+                self.openUdpConnection()
+            }
+        }
+    }
+
+    private func startKeepAliveTimer() {
+        keepAliveSource?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: netQueue)
+        timer.schedule(deadline: .now() + 0.5, repeating: 2.0, leeway: .milliseconds(200))
+        timer.setEventHandler { [weak self] in
+            guard let self, self.shouldStayConnected else { return }
+            self.sendHelloOnNetQueue()
+        }
+        timer.resume()
+        keepAliveSource = timer
+    }
+
     private func startAudioEngine() throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .default, options: [])
+        try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
         try session.setPreferredSampleRate(48000)
         try session.setPreferredIOBufferDuration(0.005)
         try session.setActive(true)
@@ -165,40 +249,63 @@ final class AudioReceiverEngine: ObservableObject {
 
         engine.attach(node)
         engine.connect(node, to: engine.mainMixerNode, format: format)
+        engine.prepare()
         try engine.start()
 
         self.audioEngine = engine
         self.sourceNode = node
     }
 
+    private func ensureAudioEngineRunning() {
+        guard shouldStayConnected else { return }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            if let engine = audioEngine, !engine.isRunning {
+                try engine.start()
+            }
+        } catch {
+            // Recreate engine if hardware configuration changed while backgrounded
+            audioEngine?.stop()
+            audioEngine = nil
+            sourceNode = nil
+            try? startAudioEngine()
+        }
+    }
+
     private func setupAudioSessionObservers() {
-        NotificationCenter.default.addObserver(
-            forName: AVAudioSession.interruptionNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self, self.isConnected,
+        let nc = NotificationCenter.default
+
+        nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
+            guard let self, self.shouldStayConnected,
                   let info = notification.userInfo,
                   let typeVal = info[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: typeVal) else { return }
 
             if type == .ended {
-                try? AVAudioSession.sharedInstance().setActive(true)
-                try? self.audioEngine?.start()
+                self.ensureAudioEngineRunning()
                 self.updateNowPlayingInfo()
             }
         }
 
-        NotificationCenter.default.addObserver(
-            forName: AVAudioSession.routeChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            guard let self, self.isConnected else { return }
-            if self.audioEngine?.isRunning == false {
-                try? AVAudioSession.sharedInstance().setActive(true)
-                try? self.audioEngine?.start()
-            }
+        nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.ensureAudioEngineRunning()
+        }
+
+        nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
+            self?.ensureAudioEngineRunning()
+        }
+
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.shouldStayConnected else { return }
+            self.ensureAudioEngineRunning()
+            self.updateNowPlayingInfo()
+            self.netQueue.async { self.sendHelloOnNetQueue() }
+        }
+
+        nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.shouldStayConnected else { return }
+            self.ensureAudioEngineRunning()
+            self.netQueue.async { self.sendHelloOnNetQueue() }
         }
     }
 
@@ -240,25 +347,28 @@ final class AudioReceiverEngine: ObservableObject {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    private func sendHello() {
-        let deviceName = UIDevice.current.name
-        sendControl("HELLO|\(deviceName)")
+    private func sendHelloOnNetQueue() {
+        guard let conn = connection else { return }
+        if let data = "HELLO|\(localDeviceName)".data(using: .utf8) {
+            conn.send(content: data, completion: .idempotent)
+        }
     }
 
-    private func sendControl(_ text: String) {
-        guard let data = text.data(using: .utf8) else { return }
-        connection?.send(content: data, completion: .idempotent)
-    }
+    private func startReceiveLoop(on conn: NWConnection) {
+        conn.receiveMessage { [weak self] data, _, _, error in
+            guard let self, self.shouldStayConnected, self.connection === conn else { return }
 
-    private func startReceiveLoop() {
-        connection?.receiveMessage { [weak self] data, _, _, error in
-            guard let self else { return }
             if let data, data.count > 16 {
                 self.handleAudioPacket(data)
             }
-            if error == nil, self.connection != nil {
-                self.startReceiveLoop()
+
+            if error != nil {
+                // Transient socket error on background transition -> heal connection instead of stopping
+                self.scheduleReconnect()
+                return
             }
+
+            self.startReceiveLoop(on: conn)
         }
     }
 
@@ -269,20 +379,16 @@ final class AudioReceiverEngine: ObservableObject {
             UInt32(littleEndian: $0.load(as: UInt32.self))
         }
 
-        var lost = 0
         if let prev = lastSeq, seq > prev + 1 {
-            lost = Int(seq - prev - 1)
+            let lost = Int(seq - prev - 1)
+            if lost > 0 && lost < 500 {
+                rawPacketLossCount += lost
+            }
         }
         lastSeq = seq
+        rawPacketsReceived += 1
 
         let pcmPayload = data.subdata(in: 16..<data.count)
         ringBuffer.pushPCM16(pcmPayload)
-
-        DispatchQueue.main.async {
-            self.packetsReceived += 1
-            if lost > 0 && lost < 500 {
-                self.packetLossCount += lost
-            }
-        }
     }
 }

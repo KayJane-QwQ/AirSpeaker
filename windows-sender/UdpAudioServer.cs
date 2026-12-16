@@ -138,7 +138,7 @@ public sealed class UdpAudioServer : IDisposable
             var now = DateTime.UtcNow;
             foreach (var kv in _clients)
             {
-                if ((now - kv.Value.LastSeen).TotalSeconds > 8)
+                if ((now - kv.Value.LastSeen).TotalSeconds > 30)
                 {
                     _clients.TryRemove(kv.Key, out _);
                 }
