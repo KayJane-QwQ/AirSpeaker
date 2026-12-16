@@ -1,0 +1,8 @@
+windows-sender/bin/
+windows-sender/obj/
+ipad-app/build/
+ipad-app/*.xcodeproj/
+ipad-app/Payload/
+ipad-app/*.ipa
+.vs/
+.DS_Store
