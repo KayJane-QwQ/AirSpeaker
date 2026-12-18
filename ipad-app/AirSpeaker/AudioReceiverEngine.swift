@@ -19,6 +19,10 @@ final class AudioReceiverEngine: ObservableObject {
     @Published var bufferMs: Int = 0
     @Published var packetLossCount: Int = 0
     @Published var packetsReceived: Int = 0
+    @Published var underrunCount = 0
+    @Published var bufferTrimCount = 0
+    @Published var recentMaxPacketGapMs: Double = 0
+    @Published var actualIOBufferMs: Double = 0
     @Published var spectrumBands: [Float] = Array(repeating: 0, count: AudioSpectrumAnalyzer.bandCount)
     @Published var targetLatencyMs: Double = 30 {
         didSet { ringBuffer.configure(targetMs: targetLatencyMs, volume: isPaused ? 0 : volume) }
@@ -44,6 +48,8 @@ final class AudioReceiverEngine: ObservableObject {
     private var lastSeq: UInt32?
     private var rawPacketsReceived: Int = 0
     private var rawPacketLossCount: Int = 0
+    private var lastPacketArrival: UInt64?
+    private var intervalMaxGapMs: Double = 0
     private var activeHost: String = ""
     private var activePort: UInt16 = 5555
     private var localDeviceName: String = "iPad"
@@ -74,12 +80,18 @@ final class AudioReceiverEngine: ObservableObject {
         connectedServerName = serverName?.isEmpty == false ? serverName! : trimmed
         isPaused = false
         ringBuffer.reset()
+        ringBuffer.resetDiagnostics()
         ringBuffer.configure(targetMs: targetLatencyMs, volume: volume)
+        underrunCount = 0
+        bufferTrimCount = 0
+        recentMaxPacketGapMs = 0
 
         netQueue.async {
             self.lastSeq = nil
             self.rawPacketsReceived = 0
             self.rawPacketLossCount = 0
+            self.lastPacketArrival = nil
+            self.intervalMaxGapMs = 0
         }
         packetLossCount = 0
         packetsReceived = 0
@@ -102,13 +114,19 @@ final class AudioReceiverEngine: ObservableObject {
 
         statsTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self, !self.isInBackground else { return }
-            self.bufferMs = self.ringBuffer.currentBufferMs()
+            let stats = self.ringBuffer.diagnostics()
+            self.bufferMs = stats.bufferMs
+            self.underrunCount = stats.underruns
+            self.bufferTrimCount = stats.trims
             self.netQueue.async {
                 let rx = self.rawPacketsReceived
                 let loss = self.rawPacketLossCount
+                let maxGap = self.intervalMaxGapMs
+                self.intervalMaxGapMs = 0
                 DispatchQueue.main.async {
                     self.packetsReceived = rx
                     self.packetLossCount = loss
+                    self.recentMaxPacketGapMs = maxGap
                 }
             }
         }
@@ -192,6 +210,9 @@ final class AudioReceiverEngine: ObservableObject {
             params.serviceClass = .interactiveVoice
             let conn = NWConnection(host: NWEndpoint.Host(self.activeHost), port: nwPort, using: params)
             self.connection = conn
+            self.lastSeq = nil
+            self.lastPacketArrival = nil
+            self.intervalMaxGapMs = 0
 
             conn.stateUpdateHandler = { [weak self] state in
                 guard let self else { return }
@@ -251,6 +272,7 @@ final class AudioReceiverEngine: ObservableObject {
         try session.setPreferredSampleRate(48000)
         try session.setPreferredIOBufferDuration(0.005)
         try session.setActive(true)
+        actualIOBufferMs = session.ioBufferDuration * 1000
 
         let engine = AVAudioEngine()
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else {
@@ -284,6 +306,7 @@ final class AudioReceiverEngine: ObservableObject {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
             try session.setActive(true)
+            actualIOBufferMs = session.ioBufferDuration * 1000
             if let engine = audioEngine {
                 if !engine.isRunning {
                     engine.prepare()
@@ -406,18 +429,25 @@ final class AudioReceiverEngine: ObservableObject {
     }
 
     private func handleAudioPacket(_ data: Data) {
-        guard data[0] == 0x57, data[1] == 0x41, data[2] == 0x41, data[3] == 0x31 else { return }
+        guard (data.count - 16).isMultiple(of: 4),
+              data[0] == 0x57, data[1] == 0x41, data[2] == 0x41, data[3] == 0x31 else { return }
 
-        let seq = data.subdata(in: 4..<8).withUnsafeBytes {
-            UInt32(littleEndian: $0.load(as: UInt32.self))
+        // Decode without assuming the UDP Data buffer is aligned for UInt32.
+        let seq = UInt32(data[4]) | (UInt32(data[5]) << 8) |
+            (UInt32(data[6]) << 16) | (UInt32(data[7]) << 24)
+        let arrival = DispatchTime.now().uptimeNanoseconds
+        if let prev = lastSeq {
+            let step = Int32(bitPattern: seq &- prev)
+            // Drop duplicates and briefly reordered packets rather than playing old audio.
+            // After a long gap, accept a new sender sequence (e.g. Windows restarted).
+            let canResync = lastPacketArrival.map { arrival - $0 > 500_000_000 } ?? false
+            if step <= 0 && !canResync { return }
+            if step > 1 && step <= 500 { rawPacketLossCount += Int(step - 1) }
         }
-
-        if let prev = lastSeq, seq > prev + 1 {
-            let lost = Int(seq - prev - 1)
-            if lost > 0 && lost < 500 {
-                rawPacketLossCount += lost
-            }
+        if let previousArrival = lastPacketArrival {
+            intervalMaxGapMs = max(intervalMaxGapMs, Double(arrival - previousArrival) / 1_000_000)
         }
+        lastPacketArrival = arrival
         lastSeq = seq
         rawPacketsReceived += 1
 

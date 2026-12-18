@@ -193,6 +193,14 @@ struct ContentView: View {
                 md3StatBox(title: "已收数据包", value: "\(engine.packetsReceived)")
                 md3StatBox(title: "丢包", value: "\(engine.packetLossCount)")
             }
+            HStack(spacing: 10) {
+                md3StatBox(title: "缓冲见底", value: "\(engine.underrunCount)")
+                md3StatBox(title: "积压裁剪", value: "\(engine.bufferTrimCount)")
+                md3StatBox(title: "到包峰值", value: String(format: "%.1f ms", engine.recentMaxPacketGapMs))
+            }
+            Text(String(format: "实际音频 I/O 缓冲：%.1f ms · 到包峰值每 0.5 秒刷新", engine.actualIOBufferMs))
+                .font(.caption)
+                .foregroundColor(MD3.onSurfaceVariant)
         }
         .md3Card(background: engine.isConnected ? MD3.primaryContainer : MD3.surfaceContainer)
     }

@@ -14,6 +14,15 @@ final class AudioRingBuffer {
     private var targetFrames: Int = 1440 // 30ms @ 48kHz
     private var maxFrames: Int = 2880    // 60ms ceiling
     private var gain: Float = 1.0
+    private var underruns = 0
+    private var trims = 0
+    private var needsTransition = true
+    private var lastL: Float = 0
+    private var lastR: Float = 0
+    private var fromL: Float = 0
+    private var fromR: Float = 0
+    private var transitionFrames = 0
+    private let fadeFrames = 144 // 3 ms @ 48 kHz
 
     private var lock = os_unfair_lock_s()
 
@@ -38,14 +47,22 @@ final class AudioRingBuffer {
         readIndex = 0
         count = 0
         priming = true
+        needsTransition = true
         os_unfair_lock_unlock(&lock)
     }
 
-    func currentBufferMs() -> Int {
+    func resetDiagnostics() {
         os_unfair_lock_lock(&lock)
-        let frames = count
+        underruns = 0
+        trims = 0
         os_unfair_lock_unlock(&lock)
-        return Int((Double(frames) / 48000.0) * 1000.0)
+    }
+
+    func diagnostics() -> (bufferMs: Int, underruns: Int, trims: Int) {
+        os_unfair_lock_lock(&lock)
+        let snapshot = (count / 48, underruns, trims)
+        os_unfair_lock_unlock(&lock)
+        return snapshot
     }
 
     /// Push interleaved 16-bit little-endian stereo PCM bytes.
@@ -76,6 +93,8 @@ final class AudioRingBuffer {
             let drop = count - targetFrames
             readIndex = (readIndex + drop) % capacity
             count -= drop
+            trims += 1
+            needsTransition = true
         }
         os_unfair_lock_unlock(&lock)
     }
@@ -83,30 +102,43 @@ final class AudioRingBuffer {
     /// Pull stereo Float32 samples inside the real-time audio render callback.
     func pull(leftOut: UnsafeMutablePointer<Float>, rightOut: UnsafeMutablePointer<Float>, frameCount: Int) {
         os_unfair_lock_lock(&lock)
-        if priming {
-            if count < targetFrames {
-                os_unfair_lock_unlock(&lock)
-                for i in 0..<frameCount {
-                    leftOut[i] = 0
-                    rightOut[i] = 0
-                }
-                return
-            }
+        if priming && count >= targetFrames {
             priming = false
+            needsTransition = true
         }
 
-        let g = gain
         for i in 0..<frameCount {
-            if count > 0 {
-                leftOut[i] = left[readIndex] * g
-                rightOut[i] = right[readIndex] * g
-                readIndex = (readIndex + 1) % capacity
-                count -= 1
-            } else {
-                leftOut[i] = 0
-                rightOut[i] = 0
-                priming = true
+            var l: Float = 0
+            var r: Float = 0
+            if !priming {
+                if count > 0 {
+                    l = left[readIndex] * gain
+                    r = right[readIndex] * gain
+                    readIndex += 1
+                    if readIndex == capacity { readIndex = 0 }
+                    count -= 1
+                } else {
+                    underruns += 1
+                    priming = true
+                    needsTransition = true
+                }
             }
+            if needsTransition {
+                fromL = lastL
+                fromR = lastR
+                transitionFrames = fadeFrames
+                needsTransition = false
+            }
+            if transitionFrames > 0 {
+                let mix = Float(transitionFrames) / Float(fadeFrames)
+                l += (fromL - l) * mix
+                r += (fromR - r) * mix
+                transitionFrames -= 1
+            }
+            leftOut[i] = l
+            rightOut[i] = r
+            lastL = l
+            lastR = r
         }
         os_unfair_lock_unlock(&lock)
     }
