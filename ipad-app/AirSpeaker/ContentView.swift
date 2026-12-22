@@ -6,478 +6,389 @@ struct ContentView: View {
     @StateObject private var discovery = ServerDiscovery()
     @StateObject private var pairing = PairingStore()
 
-    @State private var manualIP: String = ""
     @State private var hasAutoConnected = false
     @State private var showDeskMode = false
+    @State private var showManualPairing = false
     @State private var keepScreenAwake = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        GeometryReader { geo in
-            let isLandscape = geo.size.width > 720
+        GeometryReader { proxy in
+            let wide = proxy.size.width >= 740 && typeSize <= .xLarge
+            let inset: CGFloat = wide ? 32 : 16
+            let gap: CGFloat = wide ? 24 : 16
+            let available = proxy.size.height - (engine.isConnected ? 146 : 0)
+            let bannerHeight = wide ? min(460, max(284, available * 0.37)) : 230
+            let bannerWidth = min(proxy.size.width, wide ? 1280 : 680) - 2 * inset
+            let panelHeight = wide ? min(540, max(348, available - bannerHeight - 174)) : 330
 
-            ZStack {
-                MD3.surface.ignoresSafeArea()
-
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 16) {
-                        topAppBar
-
-                        if isLandscape {
-                            HStack(alignment: .top, spacing: 18) {
-                                VStack(spacing: 16) {
-                                    heroCard
-                                    deskModeLauncherCard
-                                    tuningCard
-                                }
-                                .frame(maxWidth: .infinity)
-
-                                VStack(spacing: 16) {
-                                    pairedDevicesCard
-                                    discoveredDevicesCard
-                                    manualConnectCard
-                                }
-                                .frame(maxWidth: .infinity)
-                            }
-                        } else {
-                            VStack(spacing: 16) {
-                                heroCard
-                                deskModeLauncherCard
-                                pairedDevicesCard
-                                discoveredDevicesCard
-                                tuningCard
-                                manualConnectCard
-                            }
-                            .frame(maxWidth: 680)
-                        }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: gap) {
+                    topBar(wide: wide)
+                    banner(wide: wide, width: bannerWidth, height: bannerHeight)
+                    if engine.isConnected {
+                        microphonePanel
                     }
-                    .padding(.horizontal, isLandscape ? 28 : 20)
-                    .padding(.vertical, 16)
-                    .frame(maxWidth: 1240)
-                    .frame(maxWidth: .infinity)
+                    if wide {
+                        HStack(alignment: .top, spacing: gap) {
+                            devices(height: panelHeight)
+                            settings(height: panelHeight)
+                        }
+                    } else {
+                        devices(height: panelHeight)
+                        settings(height: panelHeight)
+                    }
+                }
+                .padding(.horizontal, inset)
+                .padding(.vertical, wide ? 30 : 16)
+                .frame(maxWidth: wide ? 1280 : 680)
+                .frame(maxWidth: .infinity)
+            }
+            .accessibilityHidden(showManualPairing)
+        }
+        .background(MD3.surface.ignoresSafeArea())
+        .overlay {
+            if showManualPairing {
+                ManualPairingDialog(isPresented: $showManualPairing) { ip in
+                    let server = discovery.servers.first { $0.ip == ip }
+                    pairAndConnect(name: server?.name ?? "Windows", ip: ip, port: server?.udpPort ?? 5555)
                 }
             }
         }
+        .foregroundColor(MD3.onSurface)
+        .tint(MD3.primary)
         .preferredColorScheme(.dark)
         .fullScreenCover(isPresented: $showDeskMode) {
             DeskModeView(engine: engine, isPresented: $showDeskMode)
         }
         .onAppear {
             discovery.start()
-            UIApplication.shared.isIdleTimerDisabled = keepScreenAwake
+            updateIdleTimer()
         }
-        .onDisappear {
-            discovery.stop()
-        }
-        .onChange(of: keepScreenAwake) { awake in
-            UIApplication.shared.isIdleTimerDisabled = awake || showDeskMode
-        }
-        .onChange(of: showDeskMode) { desk in
-            UIApplication.shared.isIdleTimerDisabled = keepScreenAwake || desk
-        }
-        .onChange(of: discovery.servers) { servers in
-            guard pairing.autoConnectPaired, !hasAutoConnected, !engine.isConnected else { return }
-            if let match = servers.first(where: { pairing.isPaired(ip: $0.ip) }) {
-                hasAutoConnected = true
-                engine.connect(host: match.ip, port: match.udpPort, serverName: match.name)
+        .onDisappear { discovery.stop() }
+        .onChange(of: keepScreenAwake) { _ in updateIdleTimer() }
+        .onChange(of: showDeskMode) { _ in updateIdleTimer() }
+        .onChange(of: discovery.servers) { _ in autoConnect() }
+        .onChange(of: pairing.autoConnectPaired) { enabled in
+            if enabled {
+                hasAutoConnected = false
+                autoConnect()
             }
         }
     }
 
-    // MARK: - MD3 Top App Bar
-    private var topAppBar: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(MD3.primaryContainer)
-                    .frame(width: 44, height: 44)
-                Image(systemName: "hifispeaker.2.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(MD3.primary)
+    private func updateIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = keepScreenAwake || showDeskMode
+    }
+
+    private func autoConnect() {
+        guard pairing.autoConnectPaired, !hasAutoConnected, !engine.isConnected, !showManualPairing,
+              let server = discovery.servers.first(where: { pairing.isPaired(ip: $0.ip) }) else { return }
+        connect(name: server.name, ip: server.ip, port: server.udpPort)
+    }
+
+    private func connect(name: String, ip: String, port: UInt16) {
+        // A deliberate disconnect must not be undone by the next discovery beacon.
+        hasAutoConnected = true
+        engine.connect(host: ip, port: port, serverName: name)
+    }
+
+    private func pairAndConnect(name: String, ip: String, port: UInt16) {
+        pairing.pair(name: name, ip: ip, udpPort: port)
+        connect(name: name, ip: ip, port: port)
+    }
+
+    private func topBar(wide: Bool) -> some View {
+        HStack(spacing: wide ? 14 : 10) {
+            HStack(spacing: 2.5) {
+                ForEach([9, 19, 27, 15, 7], id: \.self) { height in
+                    Capsule()
+                        .fill(MD3.onPrimary)
+                        .frame(width: 3.5, height: CGFloat(height))
+                }
             }
+            .frame(width: wide ? 48 : 40, height: wide ? 48 : 40)
+            .background(MD3.primary, in: RoundedRectangle(cornerRadius: wide ? 16 : 14))
+            .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("AirSpeaker")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundColor(MD3.onSurface)
-                Text("Wi-Fi 低延迟无线音响 · 后台保活 & 拾音灯大屏时钟")
-                    .font(.caption)
-                    .foregroundColor(MD3.onSurfaceVariant)
-            }
-
-            Spacer()
-
+            Text("AirSpeaker")
+                .font(.system(size: wide ? 30 : 23, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
             Button {
                 showDeskMode = true
             } label: {
-                Label("拾音灯时钟", systemImage: "clock.fill")
-                    .font(.caption.bold())
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(MD3.primaryContainer)
-                    .foregroundColor(MD3.onPrimaryContainer)
-                    .clipShape(Capsule())
+                HStack(spacing: 8) {
+                    Image(systemName: "clock")
+                    if !typeSize.isAccessibilitySize {
+                        Text("拾音灯时钟").lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                }
             }
+            .buttonStyle(TonalButton(background: MD3.surfaceContainerHigh, foreground: MD3.primary))
+            .accessibilityLabel("拾音灯时钟")
+        }
+    }
 
-            HStack(spacing: 6) {
+    private func banner(wide: Bool, width: CGFloat, height: CGFloat) -> some View {
+        let receiving = engine.isReceiving && !engine.isPaused && !engine.micActive
+        let inset: CGFloat = wide ? 38 : 22
+        let compactSession = engine.isConnected && !wide
+        let waveWidth = max(0, min(width * 0.70, width - (wide ? 270 : 130)))
+        let textWidth = max(0, min(430, width - waveWidth * 0.77))
+        return VStack(alignment: .leading, spacing: wide ? 22 : 15) {
+            HStack(spacing: 8) {
                 Circle()
-                    .fill(engine.isConnected ? MD3.onTertiaryContainer : MD3.outline)
+                    .fill(receiving ? MD3.tertiary : MD3.onSurfaceVariant)
                     .frame(width: 8, height: 8)
-                Text(engine.isConnected ? (engine.isPaused ? "已静音" : "播放中") : "待机")
-                    .font(.caption.bold())
-                    .foregroundColor(engine.isConnected ? MD3.onTertiaryContainer : MD3.onSurfaceVariant)
+                Text(engine.statusText)
+                    .font(.subheadline.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(engine.isConnected ? MD3.tertiaryContainer : MD3.surfaceContainerHigh)
-            .clipShape(Capsule())
-        }
-        .padding(.vertical, 4)
-    }
+            .foregroundColor(receiving ? MD3.tertiary : MD3.onSurfaceVariant)
+            .background(Color.white.opacity(0.08), in: Capsule())
+            .frame(maxWidth: textWidth - inset, alignment: .leading)
 
-    // MARK: - MD3 Hero Playing Card
-    private var heroCard: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(engine.isConnected ? engine.connectedServerName : "未连接 Windows 设备")
-                        .font(.title3.bold())
-                        .foregroundColor(MD3.onSurface)
-                    Text(engine.isConnected ? "48 kHz 立体声 · 后台与息屏保活运行中" : "请从设备列表选择局域网电脑进行配对连接")
-                        .font(.caption)
-                        .foregroundColor(engine.isConnected ? MD3.onPrimaryContainer : MD3.onSurfaceVariant)
-                }
-
-                Spacer()
-
-                if engine.isConnected {
-                    Button {
-                        engine.togglePause()
-                    } label: {
-                        Image(systemName: engine.isPaused ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(MD3.onPrimaryContainer)
-                            .frame(width: 48, height: 48)
-                            .background(MD3.secondaryContainer)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-
-                    Button {
-                        engine.disconnect()
-                    } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(MD3.onErrorContainer)
-                            .frame(width: 48, height: 48)
-                            .background(MD3.errorContainer)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                }
-            }
-
-            // Mini live pickup spectrum bar inside hero card
-            HStack(alignment: .bottom, spacing: 4) {
-                ForEach(0..<engine.spectrumBands.count, id: \.self) { idx in
-                    let h = max(0.08, CGFloat(engine.spectrumBands[idx]))
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(engine.isConnected ? MD3.primary : MD3.outline.opacity(0.35))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36 * h)
-                        .animation(.easeOut(duration: 0.08), value: h)
-                }
-            }
-            .frame(height: 38, alignment: .bottom)
-            .padding(.horizontal, 4)
-
-            HStack(spacing: 10) {
-                md3StatBox(title: "当前缓冲", value: "\(engine.bufferMs) ms")
-                md3StatBox(title: "已收数据包", value: "\(engine.packetsReceived)")
-                md3StatBox(title: "丢包", value: "\(engine.packetLossCount)")
-            }
-        }
-        .md3Card(background: engine.isConnected ? MD3.primaryContainer : MD3.surfaceContainer)
-    }
-
-    // MARK: - Desk Mode Launcher Card
-    private var deskModeLauncherCard: some View {
-        Button {
-            showDeskMode = true
-        } label: {
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(MD3.primary)
-                        .frame(width: 44, height: 44)
-                    Image(systemName: "waveform.and.magnifyingglass")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(MD3.onPrimary)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("进入桌面大屏时钟 & 24段拾音灯")
-                        .font(.subheadline.bold())
-                        .foregroundColor(MD3.onSurface)
-                    Text("全屏横竖自适应 · 自动保持屏幕常亮不息屏 · 4套拾音灯主题")
-                        .font(.caption)
-                        .foregroundColor(MD3.onSurfaceVariant)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.bold())
-                    .foregroundColor(MD3.primary)
-            }
-            .md3Card()
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - Paired Devices Card
-    private var pairedDevicesCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("已配对的电脑")
-                    .font(.subheadline.bold())
-                    .foregroundColor(MD3.primary)
-                Spacer()
-                Toggle("自动重连", isOn: $pairing.autoConnectPaired)
-                    .labelsHidden()
-                    .tint(MD3.primary)
-                Text("打开自动连")
-                    .font(.caption)
-                    .foregroundColor(MD3.onSurfaceVariant)
-            }
-
-            if pairing.pairedServers.isEmpty {
-                Text("暂无已配对设备，点击下方扫描到的 Windows 电脑即可配对。")
-                    .font(.footnote)
-                    .foregroundColor(MD3.onSurfaceVariant)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(MD3.surfaceContainerHigh)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            } else {
-                ForEach(pairing.pairedServers) { server in
-                    let isOnline = discovery.servers.contains { $0.ip == server.ip }
-                    let isCurrent = engine.isConnected && engine.connectedHost == server.ip
-
-                    HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(isOnline ? MD3.tertiaryContainer : MD3.surfaceContainer)
-                                .frame(width: 40, height: 40)
-                            Image(systemName: "desktopcomputer")
-                                .foregroundColor(isOnline ? MD3.onTertiaryContainer : MD3.outline)
-                        }
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(server.name).font(.subheadline.bold()).foregroundColor(MD3.onSurface)
-                                if isOnline {
-                                    Text("在线")
-                                        .font(.caption2.bold())
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(MD3.tertiaryContainer)
-                                        .foregroundColor(MD3.onTertiaryContainer)
-                                        .clipShape(Capsule())
-                                }
-                            }
-                            Text("\(server.ip):\(server.udpPort)")
-                                .font(.caption)
-                                .foregroundColor(MD3.onSurfaceVariant)
-                        }
-
-                        Spacer()
-
-                        Button(isCurrent ? "断开" : "连接") {
-                            if isCurrent {
-                                engine.disconnect()
-                            } else {
-                                engine.connect(host: server.ip, port: server.udpPort, serverName: server.name)
-                            }
-                        }
-                        .font(.caption.bold())
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(isCurrent ? MD3.errorContainer : MD3.primary)
-                        .foregroundColor(isCurrent ? MD3.onErrorContainer : MD3.onPrimary)
-                        .clipShape(Capsule())
-
-                        Button {
-                            pairing.unpair(ip: server.ip)
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.caption)
-                                .foregroundColor(MD3.onSurfaceVariant)
-                                .padding(8)
-                        }
-                    }
-                    .padding(12)
-                    .background(MD3.surfaceContainerHigh)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-            }
-        }
-        .md3Card()
-    }
-
-    // MARK: - Auto-Discovered LAN Devices Card
-    private var discoveredDevicesCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("局域网自动发现")
-                    .font(.subheadline.bold())
-                    .foregroundColor(MD3.primary)
-                Spacer()
-                ProgressView()
-                    .tint(MD3.primary)
-                    .scaleEffect(0.8)
-            }
-
-            let newServers = discovery.servers.filter { !pairing.isPaired(ip: $0.ip) }
-
-            if newServers.isEmpty {
-                Text(discovery.servers.isEmpty
-                     ? "正在同一 Wi-Fi 下搜索 WinAirAudio... 请确认 Windows 端已启动并允许防火墙访问。"
-                     : "局域网内在线的 Windows 电脑均已配对。")
-                    .font(.footnote)
-                    .foregroundColor(MD3.onSurfaceVariant)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(MD3.surfaceContainerHigh)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            } else {
-                ForEach(newServers) { server in
-                    HStack(spacing: 12) {
-                        Image(systemName: "wifi.router.fill")
-                            .font(.title3)
-                            .foregroundColor(MD3.primary)
-                            .frame(width: 38, height: 38)
-                            .background(MD3.primaryContainer)
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(server.name).font(.subheadline.bold()).foregroundColor(MD3.onSurface)
-                            Text("\(server.ip):\(server.udpPort)").font(.caption).foregroundColor(MD3.onSurfaceVariant)
-                        }
-
-                        Spacer()
-
-                        Button("配对并连接") {
-                            pairing.pair(name: server.name, ip: server.ip, udpPort: server.udpPort)
-                            engine.connect(host: server.ip, port: server.udpPort, serverName: server.name)
-                        }
-                        .font(.caption.bold())
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(MD3.primary)
-                        .foregroundColor(MD3.onPrimary)
-                        .clipShape(Capsule())
-                    }
-                    .padding(12)
-                    .background(MD3.surfaceContainerHigh)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                }
-            }
-        }
-        .md3Card()
-    }
-
-    // MARK: - Tuning & Display Card
-    private var tuningCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("音频与显示设置")
-                .font(.subheadline.bold())
-                .foregroundColor(MD3.primary)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("目标缓冲延迟").font(.subheadline).foregroundColor(MD3.onSurface)
-                    Spacer()
-                    Text("\(Int(engine.targetLatencyMs)) ms").font(.subheadline.bold()).foregroundColor(MD3.primary)
-                }
-                Slider(value: $engine.targetLatencyMs, in: 15...200, step: 5)
-                    .tint(MD3.primary)
-                Text("看视频/游戏建议 25~45ms；纯听歌追求极致稳定可调至 100~200ms。")
-                    .font(.caption)
-                    .foregroundColor(MD3.onSurfaceVariant)
-            }
-
-            Divider().background(Color.white.opacity(0.08))
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("音量增益").font(.subheadline).foregroundColor(MD3.onSurface)
-                    Spacer()
-                    Text("\(Int(engine.volume * 100))%").font(.subheadline.bold()).foregroundColor(MD3.primary)
-                }
-                Slider(value: $engine.volume, in: 0...1.5, step: 0.05)
-                    .tint(MD3.primary)
-            }
-
-            Divider().background(Color.white.opacity(0.08))
-
-            Toggle(isOn: $keepScreenAwake) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("主界面保持屏幕常亮")
-                        .font(.subheadline)
-                        .foregroundColor(MD3.onSurface)
-                    Text("开启后长时间不自动息屏（大屏时钟模式默认已开启）")
-                        .font(.caption)
-                        .foregroundColor(MD3.onSurfaceVariant)
-                }
-            }
-            .tint(MD3.primary)
-        }
-        .md3Card()
-    }
-
-    // MARK: - Manual IP Fallback Card
-    private var manualConnectCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("手动配对 IP（备用）")
-                .font(.subheadline.bold())
-                .foregroundColor(MD3.primary)
-
-            HStack(spacing: 10) {
-                TextField("例如 192.168.1.95", text: $manualIP)
-                    .keyboardType(.decimalPad)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(MD3.surfaceContainerHigh)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(engine.isConnected ? engine.connectedServerName : "无线音响")
+                    .font(.system(size: wide ? 44 : 29, weight: .bold))
                     .foregroundColor(MD3.onSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                Button("配对") {
-                    let ip = manualIP.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !ip.isEmpty else { return }
-                    pairing.pair(name: "Windows (\(ip))", ip: ip, udpPort: 5555)
-                    engine.connect(host: ip, port: 5555, serverName: "Windows (\(ip))")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .frame(maxWidth: textWidth - inset, alignment: .leading)
+                if engine.isConnected {
+                    Text("缓冲 \(engine.bufferMs) ms   ·   收包 \(engine.packetsReceived)   ·   丢包 \(engine.packetLossCount)")
+                        .monospacedDigit()
+                } else {
+                    Text(wide ? "48 kHz  ·  立体声  ·  支持后台播放" : "48 kHz  ·  立体声")
                 }
-                .font(.subheadline.bold())
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .background(MD3.secondaryContainer)
-                .foregroundColor(MD3.onPrimaryContainer)
-                .clipShape(Capsule())
+            }
+            .font(wide ? .body : .footnote)
+            .foregroundColor(MD3.onSurfaceVariant)
+
+            if engine.isConnected {
+                HStack(spacing: 12) {
+                    if engine.micActive {
+                        Label("扬声器已暂停", systemImage: "speaker.slash.fill")
+                            .font(.subheadline)
+                            .foregroundColor(MD3.onSurfaceVariant)
+                    } else {
+                        Button {
+                            engine.togglePause()
+                        } label: {
+                            Label(engine.isPaused ? "取消静音" : "静音",
+                                  systemImage: engine.isPaused ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        }
+                        .buttonStyle(TonalButton(background: MD3.primary, foreground: MD3.onPrimary))
+                    }
+                    Button("断开") { engine.disconnect() }
+                        .buttonStyle(TonalButton(background: MD3.errorContainer, foreground: MD3.error))
+                }
+            } else {
+                Button {
+                    showManualPairing = true
+                } label: {
+                    Label("手动配对", systemImage: "plus")
+                        .padding(.horizontal, wide ? 8 : 0)
+                        .frame(minHeight: wide ? 50 : 44)
+                }
+                .buttonStyle(TonalButton(background: MD3.primary, foreground: MD3.onPrimary))
             }
         }
-        .md3Card()
+        .padding(inset)
+        .frame(maxWidth: wide ? textWidth + inset : .infinity, minHeight: height, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            GeometryReader { proxy in
+                SoundWave(bands: receiving ? engine.spectrumBands : [])
+                    .frame(width: waveWidth, height: min(compactSession ? 116 : proxy.size.height, waveWidth * 0.68))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: compactSession ? .topTrailing : .trailing)
+            }
+        }
+        .background(LinearGradient(colors: [Color(rgb: 0x252E4B), Color(rgb: 0x1D253B), Color(rgb: 0x172536)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        .clipShape(RoundedRectangle(cornerRadius: wide ? 32 : 26, style: .continuous))
     }
 
-    private func md3StatBox(title: String, value: String) -> some View {
-        VStack(spacing: 4) {
-            Text(title)
-                .font(.caption2)
+    private var microphonePanel: some View {
+        let active = engine.micActive
+        return VStack(alignment: .leading, spacing: 8) {
+            Toggle(isOn: Binding(get: { engine.micRequest != nil }, set: { enabled in
+                if (engine.micRequest != nil) != enabled { engine.toggleMicrophone() }
+            })) {
+                Label(active ? "电脑麦克风已开启" : (engine.micRequest != nil ? "正在连接麦克风" : "用作电脑麦克风"), systemImage: active ? "mic.fill" : "mic")
+                    .font(.headline)
+                    .foregroundColor(active ? MD3.error : MD3.onSurface)
+            }
+            .tint(Color(rgb: 0xE23F50))
+            if !engine.micMessage.isEmpty {
+                Text(engine.micMessage)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(active ? MD3.error : MD3.primary)
+            }
+            Text("仅限可信 Wi-Fi。请先在电脑端选择虚拟音频线；开启后将暂停本机扬声器，避免回声。")
+                .font(.footnote)
                 .foregroundColor(MD3.onSurfaceVariant)
-            Text(value)
-                .font(.headline.monospacedDigit())
-                .foregroundColor(MD3.onSurface)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(Color.white.opacity(0.07))
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 18)
+        .background(active ? MD3.errorContainer : MD3.surfaceContainer,
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func devices(height: CGFloat) -> some View {
+        let nearby = discovery.servers.filter { !pairing.isPaired(ip: $0.ip) }
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                SectionHeading(title: "电脑设备", icon: "desktopcomputer")
+                Spacer()
+                if engine.isConnected {
+                    Button("手动配对") { showManualPairing = true }
+                        .font(.subheadline.bold())
+                        .frame(minHeight: 44)
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "wifi")
+                        Text("搜索中")
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(MD3.tertiary)
+                }
+            }
+            if nearby.isEmpty && pairing.pairedServers.isEmpty {
+                Spacer(minLength: 0)
+                VStack(spacing: 8) {
+                    DiscoveryArtwork()
+                        .frame(height: min(148, height * 0.26))
+                    Text("暂未发现电脑")
+                        .font(.headline)
+                    Text("请在同一局域网的电脑上启动 WinAirAudio")
+                        .font(.subheadline)
+                        .foregroundColor(MD3.onSurfaceVariant)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                if !nearby.isEmpty {
+                    Text("附近的电脑").font(.subheadline).foregroundColor(MD3.onSurfaceVariant)
+                    ForEach(nearby) { server in
+                        deviceRow(name: server.name, ip: server.ip, port: server.udpPort, paired: false)
+                    }
+                }
+                if !pairing.pairedServers.isEmpty {
+                    Text("已配对").font(.subheadline).foregroundColor(MD3.onSurfaceVariant)
+                    ForEach(pairing.pairedServers) { server in
+                        let online = discovery.servers.first { $0.ip == server.ip }
+                        deviceRow(name: online?.name ?? server.name, ip: server.ip,
+                                  port: online?.udpPort ?? server.udpPort, paired: true)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Divider().background(MD3.divider)
+            Toggle("自动连接已配对设备", isOn: $pairing.autoConnectPaired)
+        }
+        .panel(height: height)
+    }
+
+    private func deviceRow(name: String, ip: String, port: UInt16, paired: Bool) -> some View {
+        let current = engine.isConnected && engine.connectedHost == ip
+        let online = discovery.servers.contains { $0.ip == ip }
+        return HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(online || (current && engine.isReceiving) ? MD3.tertiary : MD3.outline)
+                        .frame(width: 7, height: 7)
+                    Text(name).font(.headline).lineLimit(1)
+                }
+                Text("\(ip):\(String(port))")
+                    .font(.caption)
+                    .foregroundColor(MD3.onSurfaceVariant)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            Spacer(minLength: 0)
+            Button(current ? "断开" : (paired ? "连接" : "配对并连接")) {
+                if current {
+                    engine.disconnect()
+                } else {
+                    pairAndConnect(name: name, ip: ip, port: port)
+                }
+            }
+            .buttonStyle(TonalButton(
+                background: current ? MD3.errorContainer : MD3.primary,
+                foreground: current ? MD3.error : MD3.onPrimary
+            ))
+            .layoutPriority(1)
+            if paired {
+                Menu {
+                    Button(role: .destructive) {
+                        if current { engine.disconnect() }
+                        pairing.unpair(ip: ip)
+                    } label: {
+                        Label("取消配对", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("管理 \(name)")
+            }
+        }
+    }
+
+    private func settings(height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SectionHeading(title: "音频与显示", icon: "slider.horizontal.3")
+            Spacer(minLength: 0)
+            VStack(spacing: 10) {
+                settingLabel("音量增益", icon: "speaker.wave.2", value: "\(Int((engine.volume * 100).rounded()))%")
+                Slider(value: $engine.volume, in: 0...1.5, step: 0.05)
+                    .accessibilityLabel("音量增益")
+                    .accessibilityValue("\(Int((engine.volume * 100).rounded()))%")
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 10) {
+                settingLabel("目标缓冲", icon: "timer", value: "\(Int(engine.targetLatencyMs)) ms")
+                Slider(value: $engine.targetLatencyMs, in: 15...200, step: 5)
+                    .accessibilityLabel("目标缓冲")
+                    .accessibilityValue("\(Int(engine.targetLatencyMs)) 毫秒")
+                HStack {
+                    Text("低延迟")
+                    Spacer()
+                    Text("更稳定")
+                }
+                .font(.caption)
+                .foregroundColor(MD3.onSurfaceVariant)
+            }
+            Spacer(minLength: 0)
+            Divider().background(MD3.divider)
+            Toggle("保持屏幕常亮", isOn: $keepScreenAwake)
+        }
+        .panel(height: height)
+    }
+
+    private func settingLabel(_ title: String, icon: String, value: String) -> some View {
+        HStack {
+            Label(title, systemImage: icon)
+            Spacer()
+            Text(value)
+                .font(.body.weight(.semibold).monospacedDigit())
+                .foregroundColor(MD3.primary)
+        }
+    }
+}
+
+private extension View {
+    func panel(height: CGFloat) -> some View {
+        padding(height > 340 ? 28 : 20)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .top)
+            .background(MD3.surfaceContainer, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 }

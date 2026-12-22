@@ -1,278 +1,218 @@
 import SwiftUI
-import UIKit
 
-enum PickupTheme: String, CaseIterable, Identifiable {
+private enum PickupTheme: String, CaseIterable, Identifiable {
     case aurora = "极光蓝"
     case cyber = "赛博霓虹"
     case amber = "暖光琥珀"
     case emerald = "翡翠律动"
 
     var id: String { rawValue }
-
     var colors: [Color] {
         switch self {
-        case .aurora:
-            return [Color(red: 0.25, green: 0.55, blue: 1.0), Color(red: 0.45, green: 0.85, blue: 1.0), Color(red: 0.82, green: 0.94, blue: 1.0)]
-        case .cyber:
-            return [Color(red: 0.65, green: 0.25, blue: 1.0), Color(red: 1.0, green: 0.28, blue: 0.68), Color(red: 0.25, green: 0.95, blue: 1.0)]
-        case .amber:
-            return [Color(red: 1.0, green: 0.42, blue: 0.15), Color(red: 1.0, green: 0.68, blue: 0.20), Color(red: 1.0, green: 0.92, blue: 0.55)]
-        case .emerald:
-            return [Color(red: 0.08, green: 0.72, blue: 0.45), Color(red: 0.35, green: 0.92, blue: 0.62), Color(red: 0.85, green: 1.0, blue: 0.55)]
+        case .aurora: return [Color(rgb: 0x708EFE), MD3.primary, MD3.tertiary]
+        case .cyber: return [Color(rgb: 0xB35BFF), Color(rgb: 0xFF7DBF), Color(rgb: 0x65F5FF)]
+        case .amber: return [Color(rgb: 0xFF7137), Color(rgb: 0xFFBC60), Color(rgb: 0xFFE999)]
+        case .emerald: return [Color(rgb: 0x19BB82), Color(rgb: 0x74E1AB), Color(rgb: 0xD9FF89)]
         }
     }
 
     var accent: Color { colors[1] }
+    var hue: Angle {
+        switch self {
+        case .aurora: return .zero
+        case .cyber: return .degrees(78)
+        case .amber: return .degrees(165)
+        case .emerald: return .degrees(-80)
+        }
+    }
 }
 
-/// Full-screen Desk Clock + 24-band LED Pickup Light (拾音灯) with always-on screen lock prevention.
 struct DeskModeView: View {
     @ObservedObject var engine: AudioReceiverEngine
     @Binding var isPresented: Bool
 
     @State private var theme: PickupTheme = .aurora
-    @State private var nightDim: Bool = false
-    @State private var showControls: Bool = true
-    @State private var peakHolds: [Float] = Array(repeating: 0, count: AudioSpectrumAnalyzer.bandCount)
+    @State private var nightDim = false
+    @State private var showControls = true
+    @State private var peaks = Array(repeating: Float.zero, count: AudioSpectrumAnalyzer.bandCount)
 
-    private static let hmFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f
-    }()
-
-    private static let secFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "ss"
-        return f
-    }()
-
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日 EEEE"
-        return f
-    }()
+    private var live: Bool { engine.isReceiving && !engine.isPaused && !engine.micActive }
 
     var body: some View {
-        GeometryReader { geo in
-            let isLandscape = geo.size.width > geo.size.height
-            let avgEnergy = Double(engine.spectrumBands.reduce(0, +)) / Double(max(1, engine.spectrumBands.count))
-
+        GeometryReader { proxy in
+            let size = proxy.size
+            let short = size.height < 500
+            let inset: CGFloat = size.width > 700 && !short ? 36 : 16
+            let energy = live ? Double(engine.spectrumBands.reduce(0, +)) / Double(max(1, engine.spectrumBands.count)) : 0
             ZStack {
-                Color.black.ignoresSafeArea()
-
-                // Ambient glow reactive to audio energy
-                RadialGradient(
-                    colors: [theme.accent.opacity(0.14 + avgEnergy * 0.22), Color.clear],
-                    center: .bottom,
-                    startRadius: 20,
-                    endRadius: max(geo.size.width, geo.size.height) * 0.75
-                )
-                .ignoresSafeArea()
-                .animation(.easeOut(duration: 0.12), value: avgEnergy)
-
-                VStack(spacing: isLandscape ? 20 : 32) {
-                    Spacer(minLength: 8)
-
-                    // Giant Clock Section (TimelineView updates reliably even at 30fps visualizer redraws)
-                    TimelineView(.periodic(from: .now, by: 1.0)) { context in
-                        let current = context.date
-                        VStack(spacing: 8) {
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text(Self.hmFormatter.string(from: current))
-                                    .font(.system(size: isLandscape ? min(geo.size.width * 0.17, 168) : min(geo.size.width * 0.24, 118), weight: .bold, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundColor(MD3.onSurface)
-
-                                Text(Self.secFormatter.string(from: current))
-                                    .font(.system(size: isLandscape ? min(geo.size.width * 0.055, 52) : min(geo.size.width * 0.08, 38), weight: .semibold, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundColor(theme.accent)
-                            }
-
-                            HStack(spacing: 14) {
-                                Text(Self.dateFormatter.string(from: current))
-                                    .font(.system(size: isLandscape ? 20 : 16, weight: .medium))
-                                    .foregroundColor(MD3.onSurfaceVariant)
-
-                                if engine.isConnected {
-                                    HStack(spacing: 6) {
-                                        Circle()
-                                            .fill(engine.isPaused ? MD3.outline : theme.accent)
-                                            .frame(width: 8, height: 8)
-                                        Text(engine.connectedServerName)
-                                            .font(.system(size: isLandscape ? 16 : 14, weight: .semibold))
-                                            .foregroundColor(MD3.onPrimaryContainer)
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 5)
-                                    .background(Color.white.opacity(0.08))
-                                    .clipShape(Capsule())
-                                }
-                            }
-                        }
+                VStack(spacing: short ? 8 : 24) {
+                    Spacer(minLength: 0)
+                    clock(size: size)
+                    if live {
+                        PickupLight(bands: engine.spectrumBands, peaks: peaks, colors: theme.colors)
+                            .padding(.horizontal, inset)
+                            .frame(height: size.height * 0.25)
+                    } else {
+                        SoundWave(bands: [])
+                            .hueRotation(theme.hue)
+                            .frame(height: size.height * 0.25)
+                            .scaleEffect(x: 1.15, y: 1, anchor: .trailing)
+                            .opacity(0.78)
                     }
-
-                    // 24-Band Segmented LED Pickup Light (拾音灯)
-                    PickupLightBarView(
-                        bands: engine.spectrumBands,
-                        peaks: peakHolds,
-                        theme: theme
-                    )
-                    .frame(height: isLandscape ? min(geo.size.height * 0.34, 220) : min(geo.size.height * 0.26, 200))
-                    .padding(.horizontal, isLandscape ? 44 : 20)
-
-                    Spacer(minLength: 10)
+                    Spacer(minLength: 0)
                 }
-
-                // Night dim overlay
-                if nightDim {
-                    Color.black.opacity(0.55)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(
+                    RadialGradient(colors: [theme.accent.opacity(0.18 + energy * 0.24), .clear],
+                                   center: .bottom, startRadius: 0, endRadius: max(size.width, size.height) * 0.7)
                         .ignoresSafeArea()
-                        .allowsHitTesting(false)
+                )
+                .opacity(nightDim ? 0.42 : 1)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    withAnimation(.easeInOut(duration: 0.2)) { showControls.toggle() }
                 }
+                .accessibilityAction(named: "切换控制栏") { showControls.toggle() }
 
-                // Floating MD3 Controls
-                if showControls {
-                    VStack {
-                        HStack {
-                            HStack(spacing: 8) {
-                                Image(systemName: "sun.max.fill")
-                                    .foregroundColor(theme.accent)
-                                Text("防息屏常亮已开启 · 轻触屏幕隐藏按钮")
-                                    .font(.caption)
-                                    .foregroundColor(MD3.onSurfaceVariant)
+                VStack {
+                    HStack(spacing: 8) {
+                        if engine.micActive {
+                            Button { engine.toggleMicrophone() } label: {
+                                Label("麦克风已开启 · 关闭", systemImage: "mic.fill")
                             }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(MD3.surfaceContainer.opacity(0.88))
-                            .clipShape(Capsule())
-
-                            Spacer()
-
-                            Button {
-                                isPresented = false
-                            } label: {
-                                Label("退出大屏", systemImage: "xmark")
-                                    .font(.subheadline.bold())
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 10)
-                                    .background(MD3.surfaceContainerHigh.opacity(0.92))
-                                    .foregroundColor(MD3.onSurface)
-                                    .clipShape(Capsule())
-                            }
+                            .buttonStyle(TonalButton(background: MD3.errorContainer, foreground: MD3.error))
+                            .accessibilityLabel("关闭电脑麦克风")
+                        } else if showControls {
+                            Image(systemName: "sun.max").foregroundColor(theme.accent)
+                            Text("常亮 · 轻触隐藏控制栏")
+                                .font(.footnote)
+                                .foregroundColor(MD3.onSurfaceVariant)
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.top, 20)
-
                         Spacer()
-
-                        HStack(spacing: 12) {
-                            ForEach(PickupTheme.allCases) { item in
-                                Button(item.rawValue) {
-                                    theme = item
-                                }
-                                .font(.caption.bold())
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .background(theme == item ? item.accent : MD3.surfaceContainerHigh.opacity(0.9))
-                                .foregroundColor(theme == item ? .black : MD3.onSurface)
-                                .clipShape(Capsule())
+                        if showControls {
+                            Button { isPresented = false } label: {
+                                Image(systemName: "xmark")
+                                    .frame(width: 44, height: 44)
+                                    .background(MD3.surfaceContainerHigh, in: Circle())
                             }
-
-                            Spacer(minLength: 8)
-
-                            Button {
-                                nightDim.toggle()
-                            } label: {
-                                Image(systemName: nightDim ? "moon.fill" : "moon")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .frame(width: 42, height: 42)
-                                    .background(nightDim ? MD3.primaryContainer : MD3.surfaceContainerHigh.opacity(0.9))
-                                    .foregroundColor(nightDim ? MD3.primary : MD3.onSurface)
-                                    .clipShape(Circle())
-                            }
-
-                            if engine.isConnected {
-                                Button {
-                                    engine.togglePause()
-                                } label: {
-                                    Image(systemName: engine.isPaused ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .frame(width: 42, height: 42)
-                                        .background(engine.isPaused ? MD3.errorContainer : MD3.primaryContainer)
-                                        .foregroundColor(engine.isPaused ? MD3.onErrorContainer : MD3.primary)
-                                        .clipShape(Circle())
-                                }
-                            }
+                            .accessibilityLabel("退出时钟")
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.bottom, 22)
                     }
-                    .transition(.opacity)
+                    Spacer()
+                    if showControls { controls(compact: size.width < 700) }
                 }
+                .padding(.horizontal, inset)
+                .padding(.vertical, short ? 4 : 18)
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    showControls.toggle()
-                }
-            }
+            .foregroundColor(MD3.onSurface)
+            .background(Color.black.ignoresSafeArea())
         }
         .statusBar(hidden: true)
+        .onChange(of: live) { enabled in
+            if !enabled { peaks = Array(repeating: 0, count: peaks.count) }
+        }
         .onChange(of: engine.spectrumBands) { bands in
-            for i in 0..<min(bands.count, peakHolds.count) {
-                if bands[i] >= peakHolds[i] {
-                    peakHolds[i] = bands[i]
-                } else {
-                    peakHolds[i] = max(0, peakHolds[i] - 0.025)
+            if live { peaks = zip(peaks, bands).map { max($0 - 0.025, $1) } }
+        }
+    }
+
+    private func clock(size: CGSize) -> some View {
+        let fontSize = min(size.width * 0.24, size.height * 0.23)
+        return TimelineView(.periodic(from: .now, by: 1)) { context in
+            VStack(spacing: size.height < 500 ? 4 : 16) {
+                HStack(alignment: .firstTextBaseline, spacing: fontSize * 0.08) {
+                    Text(Self.time.string(from: context.date))
+                        .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                    Text(Self.seconds.string(from: context.date))
+                        .font(.system(size: fontSize * 0.35, weight: .medium, design: .rounded))
+                        .foregroundColor(theme.accent)
                 }
+                .monospacedDigit()
+                HStack(spacing: 12) {
+                    Text(Self.date.string(from: context.date))
+                    if engine.isConnected {
+                        Circle().fill(live ? theme.accent : MD3.outline).frame(width: 7, height: 7)
+                        Text(engine.micActive ? "扬声器已暂停" : (engine.isPaused ? "已静音" : engine.statusText))
+                    }
+                }
+                .font(.system(size: min(23, max(14, fontSize * 0.12)), weight: .medium))
+                .foregroundColor(MD3.onSurfaceVariant)
             }
+            .padding(.horizontal, 16)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
         }
-        .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
-        }
-        .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    private static let time = formatter("HH:mm")
+    private static let seconds = formatter("ss")
+    private static let date = formatter("M月d日  EEEE")
+
+    private static func formatter(_ format: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = format
+        return formatter
+    }
+
+    private func controls(compact: Bool) -> some View {
+        HStack(spacing: compact ? 2 : 12) {
+            ForEach(PickupTheme.allCases) { item in
+                Button { theme = item } label: {
+                    HStack(spacing: 8) {
+                        Circle().fill(item.accent).frame(width: 16, height: 16)
+                        if !compact { Text(item.rawValue).font(.subheadline.weight(.medium)) }
+                    }
+                    .padding(.horizontal, compact ? 0 : 14)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .background(theme == item ? item.accent.opacity(0.21) : MD3.surfaceContainer, in: Capsule())
+                    .overlay(Capsule().stroke(theme == item ? item.accent : Color.clear, lineWidth: 1.5))
+                }
+                .accessibilityLabel(item.rawValue)
+                .accessibilityAddTraits(theme == item ? .isSelected : [])
+            }
+            Spacer(minLength: 0)
+            Button { nightDim.toggle() } label: {
+                Image(systemName: nightDim ? "moon.fill" : "moon")
+                    .frame(width: 44, height: 44)
+                    .background(MD3.surfaceContainerHigh, in: Circle())
+            }
+            .accessibilityLabel(nightDim ? "恢复亮度" : "夜间调暗")
+            if engine.isConnected && !engine.micActive {
+                Button { engine.togglePause() } label: {
+                    Image(systemName: engine.isPaused ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .frame(width: 44, height: 44)
+                        .background(MD3.primaryContainer, in: Circle())
+                }
+                .accessibilityLabel(engine.isPaused ? "取消静音" : "静音")
+            }
         }
     }
 }
 
-private struct PickupLightBarView: View {
+private struct PickupLight: View {
     let bands: [Float]
     let peaks: [Float]
-    let theme: PickupTheme
-    private let segments = 14
+    let colors: [Color]
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 6) {
-            ForEach(0..<bands.count, id: \.self) { idx in
-                let level = bands[idx]
-                let peak = idx < peaks.count ? peaks[idx] : 0
-                let litCount = Int(round(level * Float(segments)))
-                let peakSeg = Int(round(peak * Float(segments))) - 1
-
-                VStack(spacing: 4) {
-                    ForEach((0..<segments).reversed(), id: \.self) { seg in
-                        let isLit = seg < litCount
-                        let isPeak = seg == peakSeg && peakSeg >= 0
-                        let segRatio = Double(seg) / Double(segments - 1)
-                        let color = segmentColor(ratio: segRatio)
-
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(isLit || isPeak ? color : Color.white.opacity(0.06))
-                            .shadow(color: isLit ? color.opacity(0.45) : .clear, radius: 4)
-                    }
+        Canvas { context, size in
+            let segments = 14
+            let width = size.width / CGFloat(max(1, bands.count))
+            let height = size.height / CGFloat(segments)
+            for (index, band) in bands.enumerated() {
+                let level = Int((band * Float(segments)).rounded())
+                let peak = Int((peaks[index] * Float(segments)).rounded()) - 1
+                for row in 0..<segments {
+                    let rect = CGRect(x: CGFloat(index) * width, y: CGFloat(segments - row - 1) * height,
+                                      width: width, height: height)
+                        .insetBy(dx: width * 0.09, dy: height * 0.12)
+                    let color = colors[row < 6 ? 0 : row < 11 ? 1 : 2]
+                    context.fill(Path(roundedRect: rect, cornerRadius: min(4, height * 0.22)),
+                                 with: .color(row < level || row == peak ? color : Color.white.opacity(0.07)))
                 }
-                .frame(maxWidth: .infinity)
             }
         }
-    }
-
-    private func segmentColor(ratio: Double) -> Color {
-        if ratio < 0.45 { return theme.colors[0] }
-        if ratio < 0.80 { return theme.colors[1] }
-        return theme.colors[2]
+        .accessibilityHidden(true)
     }
 }
