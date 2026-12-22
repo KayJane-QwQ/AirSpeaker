@@ -3,55 +3,91 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <!-- Material Design 3 Dark Tonal Palette -->
-        <SolidColorBrush x:Key="MdSurface" Color="#111318"/>
-        <SolidColorBrush x:Key="MdSurfaceContainer" Color="#1D2026"/>
-        <SolidColorBrush x:Key="MdSurfaceContainerHigh" Color="#282A30"/>
-        <SolidColorBrush x:Key="MdOutline" Color="#8E9099"/>
-        <SolidColorBrush x:Key="MdOutlineVariant" Color="#3F424A"/>
-        <SolidColorBrush x:Key="MdOnSurface" Color="#E2E2E9"/>
-        <SolidColorBrush x:Key="MdOnSurfaceVariant" Color="#C4C6D0"/>
-        <SolidColorBrush x:Key="MdPrimary" Color="#A8C7FA"/>
-        <SolidColorBrush x:Key="MdOnPrimary" Color="#062E6F"/>
-        <SolidColorBrush x:Key="MdPrimaryContainer" Color="#004A77"/>
-        <SolidColorBrush x:Key="MdOnPrimaryContainer" Color="#D3E3FD"/>
-        <SolidColorBrush x:Key="MdSecondaryContainer" Color="#334459"/>
-        <SolidColorBrush x:Key="MdTertiaryContainer" Color="#194A27"/>
-        <SolidColorBrush x:Key="MdOnTertiaryContainer" Color="#B7F3C2"/>
-        <SolidColorBrush x:Key="MdErrorContainer" Color="#690005"/>
+        <SolidColorBrush x:Key="MdSurface" Color="#10141C"/>
+        <SolidColorBrush x:Key="MdSurfaceContainer" Color="#1A1F2A"/>
+        <SolidColorBrush x:Key="MdSurfaceContainerHigh" Color="#252C3A"/>
+        <SolidColorBrush x:Key="MdOutline" Color="#939DB2"/>
+        <SolidColorBrush x:Key="MdOutlineVariant" Color="#41495D"/>
+        <SolidColorBrush x:Key="MdOnSurface" Color="#EFF1FC"/>
+        <SolidColorBrush x:Key="MdOnSurfaceVariant" Color="#BBC3D6"/>
+        <SolidColorBrush x:Key="MdPrimary" Color="#B8C4FF"/>
+        <SolidColorBrush x:Key="MdOnPrimary" Color="#18295F"/>
+        <SolidColorBrush x:Key="MdOnPrimaryContainer" Color="#DEE3FF"/>
+        <SolidColorBrush x:Key="MdSecondaryContainer" Color="#343F5B"/>
+        <SolidColorBrush x:Key="MdTertiaryContainer" Color="#153C3D"/>
+        <SolidColorBrush x:Key="MdOnTertiaryContainer" Color="#74E1CD"/>
+        <SolidColorBrush x:Key="MdErrorContainer" Color="#613337"/>
         <SolidColorBrush x:Key="MdOnErrorContainer" Color="#FFDAD6"/>
+        <LinearGradientBrush x:Key="MdHero" StartPoint="0,0" EndPoint="1,0.8">
+            <GradientStop Color="#2C3559" Offset="0"/>
+            <GradientStop Color="#1E2940" Offset="0.56"/>
+            <GradientStop Color="#193338" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="MdWave" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#00B8C4FF" Offset="0"/>
+            <GradientStop Color="#A49AFF" Offset="0.12"/>
+            <GradientStop Color="#CCD5FF" Offset="0.4"/>
+            <GradientStop Color="#83D5FF" Offset="0.6"/>
+            <GradientStop Color="#74E1CD" Offset="0.85"/>
+            <GradientStop Color="#0074E1CD" Offset="1"/>
+        </LinearGradientBrush>
 
-        <!-- MD3 Card Style -->
         <Style x:Key="MdCard" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource MdSurfaceContainer}"/>
-            <Setter Property="CornerRadius" Value="24"/>
-            <Setter Property="Padding" Value="20"/>
-            <Setter Property="BorderBrush" Value="#2A2D35"/>
-            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="22"/>
+            <Setter Property="Padding" Value="20,14"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="MdHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="MdCaption" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceVariant}"/>
+        </Style>
+        <Style x:Key="MdFocus">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate>
+                        <Border BorderBrush="{StaticResource MdOnTertiaryContainer}" BorderThickness="2"
+                                CornerRadius="12" Margin="-3" IsHitTestVisible="False"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- MD3 Pill Switch -->
         <Style x:Key="MdSwitch" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource MdOnSurface}"/>
+            <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource MdFocus}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Grid Width="52" Height="32">
-                            <Border x:Name="Track" CornerRadius="16"
-                                    Background="{StaticResource MdSurfaceContainerHigh}"
-                                    BorderBrush="{StaticResource MdOutline}"
-                                    BorderThickness="2"/>
-                            <Border x:Name="Thumb" Width="18" Height="18" CornerRadius="9"
-                                    HorizontalAlignment="Left" Margin="7,0,0,0"
-                                    Background="{StaticResource MdOutline}"/>
+                        <Grid>
+                            <Border x:Name="Hover" CornerRadius="12" Background="Transparent" Margin="-8,0"/>
+                            <ContentPresenter VerticalAlignment="Center" Margin="0,0,64,0"/>
+                            <Grid Width="52" Height="32" HorizontalAlignment="Right">
+                                <Border x:Name="Track" CornerRadius="16"
+                                        Background="{StaticResource MdSurfaceContainerHigh}"
+                                        BorderBrush="{StaticResource MdOutline}" BorderThickness="2"/>
+                                <Border x:Name="Thumb" Width="16" Height="16" CornerRadius="12"
+                                        HorizontalAlignment="Left" Margin="8,0,0,0"
+                                        Background="{StaticResource MdOutline}"/>
+                            </Grid>
                         </Grid>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Background" Value="#12B8C4FF"/>
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Track" Property="Background" Value="{StaticResource MdPrimary}"/>
                                 <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource MdPrimary}"/>
                                 <Setter TargetName="Thumb" Property="Width" Value="24"/>
                                 <Setter TargetName="Thumb" Property="Height" Value="24"/>
-                                <Setter TargetName="Thumb" Property="CornerRadius" Value="12"/>
                                 <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
                                 <Setter TargetName="Thumb" Property="Margin" Value="0,0,4,0"/>
                                 <Setter TargetName="Thumb" Property="Background" Value="{StaticResource MdOnPrimary}"/>
@@ -68,21 +104,26 @@
             <Setter Property="Foreground" Value="{StaticResource MdOnPrimaryContainer}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="MinHeight" Value="36"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource MdFocus}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="18" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
+                        <Grid>
+                            <Border Background="{TemplateBinding Background}" CornerRadius="32" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border x:Name="Layer" Background="{TemplateBinding Foreground}" CornerRadius="32" Opacity="0"/>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="Opacity" Value="0.88"/>
+                                <Setter TargetName="Layer" Property="Opacity" Value="0.08"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bg" Property="Opacity" Value="0.72"/>
+                                <Setter TargetName="Layer" Property="Opacity" Value="0.16"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -90,25 +131,121 @@
             </Setter>
         </Style>
 
-        <!-- MD3 Icon Window Button -->
-        <Style x:Key="MdIconButton" TargetType="Button">
-            <Setter Property="Width" Value="34"/>
-            <Setter Property="Height" Value="34"/>
+        <Style x:Key="MdIconButton" TargetType="Button" BasedOn="{StaticResource MdTonalButton}">
+            <Setter Property="Width" Value="40"/>
+            <Setter Property="Height" Value="40"/>
+            <Setter Property="Padding" Value="0"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceVariant}"/>
-            <Setter Property="FontSize" Value="14"/>
-            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style x:Key="MdDeviceItem" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="{StaticResource MdOnSurface}"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="17">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Row" Background="Transparent" Padding="12,10" CornerRadius="8">
+                            <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource MdSurfaceContainerHigh}"/>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{StaticResource MdSecondaryContainer}"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{StaticResource MdOutlineVariant}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MdDevicePicker" TargetType="ComboBox">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource MdFocus}"/>
+            <Setter Property="Foreground" Value="{StaticResource MdOnSurface}"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource MdDeviceItem}"/>
+            <Setter Property="ToolTip" Value="{Binding SelectedItem.Name, RelativeSource={RelativeSource Self}}"/>
+            <Setter Property="ItemTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="MaxDropDownHeight" Value="240"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border CornerRadius="12" Background="{StaticResource MdSurfaceContainerHigh}"/>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Border x:Name="Frame" CornerRadius="12" BorderThickness="1" IsHitTestVisible="False">
+                                <Grid Margin="14,0">
+                                    <TextBlock Text="{Binding SelectedItem.Name, RelativeSource={RelativeSource TemplatedParent}}"
+                                               TextTrimming="CharacterEllipsis" Margin="0,0,26,0" VerticalAlignment="Center"/>
+                                    <Path Data="M0 0 L6 6 12 0" Stroke="{StaticResource MdPrimary}" StrokeThickness="2"
+                                          HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
+                                <Border Background="{StaticResource MdSurfaceContainerHigh}" CornerRadius="14" Padding="4" Margin="0,4"
+                                        Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}" BorderThickness="1" BorderBrush="{StaticResource MdOutlineVariant}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource MdOutline}"/>
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource MdPrimary}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="MdScrollBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="14"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="Transparent">
+                                                <Border x:Name="Grip" Width="5" CornerRadius="3" Background="{StaticResource MdOutlineVariant}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Grip" Property="Background" Value="{StaticResource MdOutline}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                            </Track.IncreaseRepeatButton>
+                        </Track>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -116,31 +253,36 @@
 
         <!-- MD3 Slider -->
         <Style x:Key="MdSlider" TargetType="Slider">
-            <Setter Property="Height" Value="28"/>
+            <Setter Property="Height" Value="40"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource MdFocus}"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Slider">
-                        <Grid VerticalAlignment="Center">
-                            <Border Height="6" CornerRadius="3" Background="{StaticResource MdSurfaceContainerHigh}"/>
+                        <Grid Background="Transparent">
+                            <Border Height="10" CornerRadius="5" Background="{StaticResource MdOutlineVariant}"/>
                             <Track x:Name="PART_Track">
                                 <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="Slider.DecreaseLarge">
+                                    <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="6" CornerRadius="3" Background="{StaticResource MdPrimary}"/>
+                                                <Border Height="10" CornerRadius="5" Background="{StaticResource MdPrimary}"/>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
                                 </Track.DecreaseRepeatButton>
                                 <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="Slider.IncreaseLarge" Opacity="0"/>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Focusable="False" Opacity="0"/>
                                 </Track.IncreaseRepeatButton>
                                 <Track.Thumb>
                                     <Thumb>
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Width="20" Height="20" Fill="{StaticResource MdPrimary}" Stroke="{StaticResource MdOnPrimary}" StrokeThickness="2"/>
+                                                <Grid Background="Transparent" Width="16">
+                                                    <Border Height="10" Background="{StaticResource MdSurfaceContainer}"/>
+                                                    <Border Width="6" Height="30" CornerRadius="3" Background="{StaticResource MdPrimary}"/>
+                                                </Grid>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
