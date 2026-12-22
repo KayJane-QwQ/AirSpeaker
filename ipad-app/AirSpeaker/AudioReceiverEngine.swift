@@ -12,6 +12,13 @@ import UIKit
 /// - Automatically heals UDP connection & AVAudioEngine across screen lock / interruptions / route changes
 final class AudioReceiverEngine: ObservableObject {
     @Published var isConnected: Bool = false
+    @Published private(set) var isReceiving = false
+    @Published private(set) var micActive = false
+    @Published private(set) var micMessage = ""
+    @Published private(set) var micRequest: UUID?
+    private var micTimer: Timer?
+    private var micReplyTime: TimeInterval = 0
+    private var microphone: MicrophoneStream?
     @Published var isPaused: Bool = false
     @Published var connectedServerName: String = ""
     @Published var connectedHost: String = ""
@@ -42,6 +49,8 @@ final class AudioReceiverEngine: ObservableObject {
     private var isReconnecting: Bool = false
 
     private var lastSeq: UInt32?
+    private var lastAudioTime: TimeInterval?
+    private var sessionID = UUID()
     private var rawPacketsReceived: Int = 0
     private var rawPacketLossCount: Int = 0
     private var activeHost: String = ""
@@ -67,6 +76,7 @@ final class AudioReceiverEngine: ObservableObject {
         }
 
         shouldStayConnected = true
+        let session = sessionID
         localDeviceName = UIDevice.current.name
         activeHost = trimmed
         activePort = port
@@ -78,6 +88,7 @@ final class AudioReceiverEngine: ObservableObject {
 
         netQueue.async {
             self.lastSeq = nil
+            self.lastAudioTime = nil
             self.rawPacketsReceived = 0
             self.rawPacketLossCount = 0
         }
@@ -106,7 +117,13 @@ final class AudioReceiverEngine: ObservableObject {
             self.netQueue.async {
                 let rx = self.rawPacketsReceived
                 let loss = self.rawPacketLossCount
+                let receiving = self.lastAudioTime.map { ProcessInfo.processInfo.systemUptime - $0 < 1.5 } ?? false
                 DispatchQueue.main.async {
+                    guard self.sessionID == session, self.isConnected else { return }
+                    self.isReceiving = receiving
+                    if !self.isReconnecting {
+                        self.statusText = receiving ? "正在接收音频" : "等待电脑播放音频"
+                    }
                     self.packetsReceived = rx
                     self.packetLossCount = loss
                 }
@@ -124,7 +141,7 @@ final class AudioReceiverEngine: ObservableObject {
     }
 
     func togglePause() {
-        guard isConnected else { return }
+        guard isConnected, !micActive else { return }
         isPaused.toggle()
         ringBuffer.configure(targetMs: targetLatencyMs, volume: isPaused ? 0 : volume)
         if !isPaused {
@@ -135,8 +152,93 @@ final class AudioReceiverEngine: ObservableObject {
         updateNowPlayingInfo()
     }
 
+    func toggleMicrophone() {
+        guard isConnected, !isInBackground else { return }
+        if micRequest != nil {
+            stopMic()
+            return
+        }
+        let request = UUID()
+        micRequest = request
+        micMessage = "正在请求麦克风权限…"
+        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+            DispatchQueue.main.async {
+                guard let self, self.micRequest == request else { return }
+                guard granted else {
+                    self.stopMic("请在系统设置中允许 AirSpeaker 使用麦克风")
+                    return
+                }
+                self.micMessage = "正在确认电脑端的虚拟音频线…"
+                self.micReplyTime = ProcessInfo.processInfo.systemUptime
+                self.askForMic()
+                let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                    guard let self, self.micRequest == request else { return }
+                    if ProcessInfo.processInfo.systemUptime - self.micReplyTime > 3 {
+                        self.stopMic("电脑未响应，请检查连接及 Windows 端版本")
+                    } else {
+                        self.askForMic()
+                    }
+                }
+                self.micTimer = timer
+                RunLoop.main.add(timer, forMode: .common)
+            }
+        }
+    }
+
+    private func askForMic() {
+        netQueue.async { [weak self] in
+            self?.connection?.send(content: Data("MIC?".utf8), completion: .idempotent)
+        }
+    }
+
+    private func micReply(accepted: Bool, on conn: NWConnection) {
+        guard micRequest != nil, micTimer != nil, isConnected, !isInBackground else { return }
+        guard accepted else {
+            stopMic("请在电脑上选择空闲的虚拟音频线")
+            return
+        }
+        micReplyTime = ProcessInfo.processInfo.systemUptime
+        guard !micActive else { return }
+        audioEngine?.stop()
+        audioEngine = nil
+        sourceNode = nil
+        micActive = true
+        do {
+            microphone = try MicrophoneStream(connection: conn)
+            micMessage = "正在向 \(connectedServerName) 发送语音"
+            updateNowPlayingInfo()
+        } catch {
+            stopMic("无法启动麦克风：\(error.localizedDescription)")
+        }
+    }
+
+    private func stopMic(_ message: String = "") {
+        micMessage = message
+        guard micRequest != nil else { return }
+        micRequest = nil
+        micTimer?.invalidate()
+        micTimer = nil
+        microphone?.stop()
+        microphone = nil
+        netQueue.async { [weak self] in
+            self?.connection?.send(content: Data("MIC!".utf8), completion: .idempotent)
+        }
+        guard micActive else { return }
+        micActive = false
+        ringBuffer.reset()
+        if shouldStayConnected {
+            ensureAudioEngineRunning()
+            updateNowPlayingInfo()
+        } else {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
     func disconnect() {
+        sessionID = UUID()
+        isReceiving = false
         shouldStayConnected = false
+        stopMic()
         isReconnecting = false
 
         keepAliveSource?.cancel()
@@ -172,9 +274,7 @@ final class AudioReceiverEngine: ObservableObject {
         isConnected = false
         isPaused = false
         bufferMs = 0
-        if statusText.hasPrefix("已连接") || statusText.hasPrefix("正在连接") || statusText.hasPrefix("后台重连") {
-            statusText = "已断开"
-        }
+        statusText = "已断开"
     }
 
     private func openUdpConnection() {
@@ -201,8 +301,8 @@ final class AudioReceiverEngine: ObservableObject {
                     self.sendHelloOnNetQueue()
                     self.startReceiveLoop(on: conn)
                     DispatchQueue.main.async {
-                        self.isConnected = true
-                        self.statusText = "已连接 · \(self.connectedServerName)"
+                        guard self.isConnected else { return }
+                        self.statusText = "等待电脑播放音频"
                         self.updateNowPlayingInfo()
                     }
                 case .failed, .waiting:
@@ -223,6 +323,7 @@ final class AudioReceiverEngine: ObservableObject {
             guard let self, self.shouldStayConnected, !self.isReconnecting else { return }
             self.isReconnecting = true
             DispatchQueue.main.async {
+                if self.micRequest != nil { self.stopMic("连接中断，麦克风已关闭") }
                 self.statusText = "后台重连中..."
             }
             self.netQueue.asyncAfter(deadline: .now() + 0.8) { [weak self] in
@@ -279,7 +380,7 @@ final class AudioReceiverEngine: ObservableObject {
     }
 
     private func ensureAudioEngineRunning() {
-        guard shouldStayConnected else { return }
+        guard shouldStayConnected, !micActive else { return }
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
@@ -310,7 +411,9 @@ final class AudioReceiverEngine: ObservableObject {
                   let typeVal = info[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: typeVal) else { return }
 
-            if type == .ended {
+            if type == .began && self.micRequest != nil {
+                self.stopMic("录音中断，麦克风已关闭")
+            } else if type == .ended {
                 self.ensureAudioEngineRunning()
                 self.updateNowPlayingInfo()
             }
@@ -320,13 +423,18 @@ final class AudioReceiverEngine: ObservableObject {
             self?.ensureAudioEngineRunning()
         }
 
-        nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] _ in
+        nc.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] note in
+            if let self, self.micActive, let engine = note.object as? AVAudioEngine,
+               self.microphone?.engine === engine, !engine.isRunning {
+                self.stopMic("音频设备已变化，麦克风已关闭")
+            }
             self?.ensureAudioEngineRunning()
         }
 
         nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             self.isInBackground = true
+            if self.micRequest != nil { self.stopMic("进入后台，麦克风已关闭") }
             guard self.shouldStayConnected else { return }
             self.ensureAudioEngineRunning()
             self.updateNowPlayingInfo()
@@ -372,7 +480,7 @@ final class AudioReceiverEngine: ObservableObject {
             MPMediaItemPropertyTitle: connectedServerName,
             MPMediaItemPropertyArtist: "AirSpeaker · Windows 低延迟无线音响",
             MPNowPlayingInfoPropertyIsLiveStream: true,
-            MPNowPlayingInfoPropertyPlaybackRate: isPaused ? 0.0 : 1.0
+            MPNowPlayingInfoPropertyPlaybackRate: isPaused || micActive ? 0.0 : 1.0
         ]
         if let image = UIImage(systemName: "hifispeaker.2.fill") {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
@@ -391,7 +499,11 @@ final class AudioReceiverEngine: ObservableObject {
         conn.receiveMessage { [weak self] data, _, _, error in
             guard let self, self.shouldStayConnected, self.connection === conn else { return }
 
-            if let data, data.count > 16 {
+            if let data, data.count == 4, data == Data("MIC+".utf8) || data == Data("MIC-".utf8) {
+                DispatchQueue.main.async { [weak self] in
+                    self?.micReply(accepted: data.last == 0x2B, on: conn)
+                }
+            } else if let data, data.count > 16 {
                 self.handleAudioPacket(data)
             }
 
@@ -406,18 +518,18 @@ final class AudioReceiverEngine: ObservableObject {
     }
 
     private func handleAudioPacket(_ data: Data) {
-        guard data[0] == 0x57, data[1] == 0x41, data[2] == 0x41, data[3] == 0x31 else { return }
-
-        let seq = data.subdata(in: 4..<8).withUnsafeBytes {
-            UInt32(littleEndian: $0.load(as: UInt32.self))
+        guard data.count == 16 + 240 * 4, data.starts(with: [0x57, 0x41, 0x41, 0x31]) else { return }
+        let seq = data.withUnsafeBytes {
+            UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self))
         }
-
-        if let prev = lastSeq, seq > prev + 1 {
-            let lost = Int(seq - prev - 1)
-            if lost > 0 && lost < 500 {
-                rawPacketLossCount += lost
-            }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let prev = lastSeq, let lastAudioTime, now - lastAudioTime < 0.5 {
+            let distance = seq &- prev
+            // Ignore duplicates and late packets, including across UInt32 wrap.
+            if distance == 0 || distance > UInt32.max / 2 { return }
+            if distance > 1 && distance <= 500 { rawPacketLossCount += Int(distance - 1) }
         }
+        lastAudioTime = now
         lastSeq = seq
         rawPacketsReceived += 1
 
