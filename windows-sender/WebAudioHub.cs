@@ -13,12 +13,12 @@ public sealed class WebAudioHub
     public IReadOnlyList<ConnectedClientInfo> GetClients() =>
         _clients.Values.Select(v => new ConnectedClientInfo("Safari 网页音响", v.RemoteIp, "WebSocket", v.ConnectedAt)).ToList();
 
-    public void BroadcastPcm(byte[] pcmData, int length)
+    public void BroadcastPcm(IntPtr pcmData, int length)
     {
         if (_clients.IsEmpty) return;
 
         var copy = new byte[length];
-        Buffer.BlockCopy(pcmData, 0, copy, 0, length);
+        System.Runtime.InteropServices.Marshal.Copy(pcmData, copy, 0, length);
 
         foreach (var entry in _clients.Values)
         {

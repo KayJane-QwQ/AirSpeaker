@@ -6,7 +6,6 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>WinAirAudio</AssemblyName>
     <NoWarn>CA1416</NoWarn>
   </PropertyGroup>
@@ -16,8 +15,15 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\audio-core\target\release\airspeaker.dll" Link="airspeaker.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="wwwroot\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <Target Name="BuildAudioCore" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)\..\audio-core"
+          Command="cargo build --release --locked --target-dir target" />
+  </Target>
 </Project>

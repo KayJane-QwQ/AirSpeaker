@@ -1,0 +1,14 @@
+[package]
+name = "audio-core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "airspeaker"
+crate-type = ["cdylib"]
+
+[dependencies]
+rtrb = "0.4.1"
+
+[target."cfg(windows)".dependencies]
+wasapi = "0.28.0"
