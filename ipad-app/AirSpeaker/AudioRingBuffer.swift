@@ -10,6 +10,8 @@ final class AudioRingBuffer {
     private var readIndex: Int = 0
     private var count: Int = 0
     private var priming: Bool = true
+    private let rampFrames = 144 // 3 ms at 48 kHz
+    private var fadeIn = 0
 
     private var targetFrames: Int = 1440 // 30ms @ 48kHz
     private var maxFrames: Int = 2880    // 60ms ceiling
@@ -38,6 +40,7 @@ final class AudioRingBuffer {
         readIndex = 0
         count = 0
         priming = true
+        fadeIn = rampFrames
         os_unfair_lock_unlock(&lock)
     }
 
@@ -76,6 +79,7 @@ final class AudioRingBuffer {
             let drop = count - targetFrames
             readIndex = (readIndex + drop) % capacity
             count -= drop
+            fadeIn = rampFrames
         }
         os_unfair_lock_unlock(&lock)
     }
@@ -98,15 +102,21 @@ final class AudioRingBuffer {
         let g = gain
         for i in 0..<frameCount {
             if count > 0 {
-                leftOut[i] = left[readIndex] * g
-                rightOut[i] = right[readIndex] * g
+                let ramp = min(count, rampFrames - fadeIn)
+                let scale = g * Float(ramp) / Float(rampFrames)
+                fadeIn = max(0, fadeIn - 1)
+                leftOut[i] = left[readIndex] * scale
+                rightOut[i] = right[readIndex] * scale
                 readIndex = (readIndex + 1) % capacity
                 count -= 1
             } else {
                 leftOut[i] = 0
                 rightOut[i] = 0
-                priming = true
             }
+        }
+        if count == 0 {
+            priming = true
+            fadeIn = rampFrames
         }
         os_unfair_lock_unlock(&lock)
     }

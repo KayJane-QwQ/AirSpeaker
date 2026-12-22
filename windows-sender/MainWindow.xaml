@@ -1,221 +1,240 @@
 <Window x:Class="WinAirAudio.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinAirAudio"
-        Width="500" Height="740"
-        MinWidth="460" MinHeight="660"
-        WindowStartupLocation="CenterScreen"
-        WindowStyle="None"
-        AllowsTransparency="True"
-        Background="Transparent"
-        ResizeMode="CanMinimize"
-        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI">
-
-    <Border Background="{StaticResource MdSurface}"
-            CornerRadius="28"
-            BorderBrush="#2C303A"
-            BorderThickness="1"
-            Margin="10">
+        Title="WinAirAudio" Width="536" Height="936"
+        WindowStartupLocation="CenterScreen" WindowStyle="None"
+        AllowsTransparency="True" Background="Transparent" ResizeMode="CanMinimize"
+        Language="zh-CN" FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+        FontSize="14" Foreground="{StaticResource MdOnSurface}" UseLayoutRounding="True">
+    <Border CornerRadius="28" Background="{StaticResource MdSurface}"
+            BorderBrush="#374055" BorderThickness="1" Margin="10">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="22" ShadowDepth="6" Opacity="0.45" Color="#000000"/>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.4"/>
         </Border.Effect>
-
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="64"/>
+                <RowDefinition Height="72"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
-
-            <!-- MD3 Top App Bar -->
-            <Grid Grid.Row="0" Margin="22,0,16,0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown" Background="Transparent">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="36" Height="36" CornerRadius="12" Background="{StaticResource MdPrimaryContainer}" Margin="0,0,12,0">
-                        <TextBlock Text="♫" FontSize="18" Foreground="{StaticResource MdPrimary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="WinAirAudio" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource MdOnSurface}"/>
-                        <TextBlock Text="Wi-Fi 低延迟无线音响" FontSize="11" Foreground="{StaticResource MdOnSurfaceVariant}"/>
-                    </StackPanel>
-                </StackPanel>
-
-                <Border x:Name="StatusChip" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Margin="0,0,12,0" Padding="12,5" CornerRadius="12"
-                        Background="{StaticResource MdSurfaceContainerHigh}">
+            <DockPanel Margin="22,0,12,0" Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Border Width="38" Height="38" Background="{StaticResource MdPrimary}" CornerRadius="13">
+                    <Path Margin="3" Data="M1 10 V14 M6 5 V19 M11 1 V23 M16 7 V17 M21 10 V14"
+                          Stroke="{StaticResource MdOnPrimary}" StrokeThickness="3" StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Text="WinAirAudio" FontSize="20" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                <Button DockPanel.Dock="Right" Style="{StaticResource MdIconButton}" Click="CloseBtn_Click"
+                        AutomationProperties.Name="关闭窗口" ToolTip="关闭窗口">
+                    <Path Data="M0 0 L12 12 M12 0 L0 12" Stroke="{StaticResource MdOnSurface}" StrokeThickness="1.5"/>
+                </Button>
+                <Button DockPanel.Dock="Right" Style="{StaticResource MdIconButton}" Click="MinimizeBtn_Click"
+                        AutomationProperties.Name="最小化到托盘" ToolTip="最小化到托盘">
+                    <Path Data="M0 0 H14" Stroke="{StaticResource MdOnSurface}" StrokeThickness="1.5"/>
+                </Button>
+                <Border x:Name="StatusChip" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Padding="12,6" CornerRadius="16" Margin="0,0,12,0">
                     <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="{StaticResource MdOutline}" Margin="0,0,7,0"/>
-                        <TextBlock x:Name="StatusChipText" Text="待机中" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MdOnSurfaceVariant}"/>
+                        <Ellipse x:Name="StatusDot" Width="7" Height="7" Margin="0,0,7,0"/>
+                        <TextBlock x:Name="StatusChipText" FontSize="13" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
                     </StackPanel>
                 </Border>
+                <Button x:Name="MicShortcut" Visibility="Collapsed" HorizontalAlignment="Right" Margin="0,0,8,0"
+                        Style="{StaticResource MdTonalButton}" Click="MicShortcut_Click" Padding="10,0"
+                        Background="{StaticResource MdTertiaryContainer}" Foreground="{StaticResource MdOnTertiaryContainer}"
+                        AutomationProperties.Name="查看 iPad 麦克风状态" ToolTip="{Binding Text, ElementName=MicrophoneStatusText}">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="M8 1 A3 3 0 0 1 14 1 V8 A3 3 0 0 1 8 8 Z M5 7 V8 A6 6 0 0 0 17 8 V7 M11 14 V18"
+                              Stroke="{StaticResource MdOnTertiaryContainer}" StrokeThickness="1.6" VerticalAlignment="Center"/>
+                        <TextBlock Text="麦克风" Margin="5,0,0,0"/>
+                    </StackPanel>
+                </Button>
+            </DockPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource MdIconButton}" Content="—" ToolTip="最小化到托盘" Click="MinimizeBtn_Click"/>
-                    <Button Style="{StaticResource MdIconButton}" Content="✕" ToolTip="关闭" Click="CloseBtn_Click" Margin="4,0,0,0"/>
-                </StackPanel>
-            </Grid>
-
-            <!-- Scrollable MD3 Cards -->
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,0,20,20">
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,0,20,18" PanningMode="VerticalOnly">
+                <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar" BasedOn="{StaticResource MdScrollBar}"/>
+                </ScrollViewer.Resources>
                 <StackPanel>
-
-                    <!-- 1. Hero Streaming Card (AudioCast Style) -->
-                    <Border x:Name="HeroCard" CornerRadius="26" Padding="22" Margin="0,2,0,14"
-                            Background="{StaticResource MdSurfaceContainer}" BorderBrush="#2C303A" BorderThickness="1">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-
-                            <Grid Grid.Row="0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock x:Name="HeroTitle" Text="点击开始向 iPad 推送音频" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource MdOnSurface}" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock x:Name="HeroSubtitle" Text="48 kHz · 16-bit 立体声 · 5ms UDP" FontSize="12" Foreground="{StaticResource MdOnSurfaceVariant}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
-
-                                <Button x:Name="ToggleStreamBtn" Grid.Column="1" Click="ToggleStreamBtn_Click"
-                                        Width="60" Height="60" Cursor="Hand" BorderThickness="0"
-                                        Background="{StaticResource MdPrimary}" Foreground="{StaticResource MdOnPrimary}">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border x:Name="BtnBg" Background="{TemplateBinding Background}" CornerRadius="20">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="BtnBg" Property="Opacity" Value="0.9"/>
-                                                </Trigger>
-                                                <Trigger Property="IsPressed" Value="True">
-                                                    <Setter TargetName="BtnBg" Property="Opacity" Value="0.75"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                    <TextBlock x:Name="ToggleStreamIcon" Text="▶" FontSize="22" FontWeight="Bold"/>
-                                </Button>
-                            </Grid>
-
-                            <!-- Live Stereo VU Meter -->
-                            <StackPanel Grid.Row="1" Margin="0,18,0,0">
-                                <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="L" FontSize="10" Foreground="{StaticResource MdOnSurfaceVariant}" VerticalAlignment="Center"/>
-                                    <Border Grid.Column="1" Height="6" CornerRadius="3" Background="#252830" ClipToBounds="True">
-                                        <Border x:Name="VuLeftBar" HorizontalAlignment="Left" Width="0" CornerRadius="3" Background="{StaticResource MdPrimary}"/>
-                                    </Border>
-                                </Grid>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="R" FontSize="10" Foreground="{StaticResource MdOnSurfaceVariant}" VerticalAlignment="Center"/>
-                                    <Border Grid.Column="1" Height="6" CornerRadius="3" Background="#252830" ClipToBounds="True">
-                                        <Border x:Name="VuRightBar" HorizontalAlignment="Left" Width="0" CornerRadius="3" Background="{StaticResource MdPrimary}"/>
-                                    </Border>
-                                </Grid>
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <!-- 2. Audio Source & Gain Card -->
-                    <Border Style="{StaticResource MdCard}" Margin="0,0,0,14">
+                    <Border x:Name="HeroCard" Style="{StaticResource MdCard}" CornerRadius="26" Padding="0,20,0,16"
+                            Background="{StaticResource MdHero}">
                         <StackPanel>
-                            <Grid Margin="0,0,0,10">
-                                <TextBlock Text="音频采集源" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource MdPrimary}" VerticalAlignment="Center"/>
-                                <Button Content="刷新设备" Style="{StaticResource MdTonalButton}" HorizontalAlignment="Right" Padding="12,5" FontSize="12" Click="RefreshDevicesBtn_Click"/>
-                            </Grid>
-
-                            <ComboBox x:Name="DeviceComboBox" Height="38" FontSize="13"
-                                      SelectionChanged="DeviceComboBox_SelectionChanged"
-                                      Margin="0,0,0,18"/>
-
-                            <Grid Margin="0,0,0,6">
-                                <TextBlock Text="推流音量增益" FontSize="13" Foreground="{StaticResource MdOnSurfaceVariant}" VerticalAlignment="Center"/>
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock x:Name="GainLabel" Text="100%" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource MdOnSurface}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                    <Button x:Name="MuteBtn" Content="静音" Style="{StaticResource MdTonalButton}" Padding="12,4" FontSize="12" Click="MuteBtn_Click"/>
+                            <DockPanel Margin="20,0">
+                                <Button x:Name="ToggleStreamBtn" DockPanel.Dock="Right" Click="ToggleStreamBtn_Click"
+                                        Style="{StaticResource MdTonalButton}" Height="48" Padding="20,0"
+                                        Background="{StaticResource MdPrimary}" Foreground="{StaticResource MdOnPrimary}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path x:Name="ToggleStreamIcon" Fill="{StaticResource MdOnPrimary}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+                                        <TextBlock x:Name="ToggleStreamLabel" FontSize="15" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock x:Name="HeroTitle" FontSize="23" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="HeroSubtitle" Style="{StaticResource MdCaption}" Margin="0,4,0,0"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                                 </StackPanel>
-                            </Grid>
-                            <Slider x:Name="GainSlider" Style="{StaticResource MdSlider}" Minimum="0" Maximum="150" Value="100" ValueChanged="GainSlider_ValueChanged"/>
+                            </DockPanel>
+                            <Viewbox Height="90" Stretch="Fill" Margin="0,8,0,6" IsHitTestVisible="False" ClipToBounds="True">
+                                <Canvas x:Name="Wave" Width="480" Height="100" RenderTransformOrigin="0.5,0.5">
+                                    <Canvas.RenderTransform>
+                                        <ScaleTransform x:Name="WaveScale" ScaleY="0.9"/>
+                                    </Canvas.RenderTransform>
+                                </Canvas>
+                            </Viewbox>
+                            <UniformGrid Columns="2" Margin="20,0">
+                                <DockPanel Margin="0,0,10,0">
+                                    <TextBlock Text="L" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MdPrimary}" Margin="0,0,9,0"/>
+                                    <Border Background="#3D4967" CornerRadius="3" Height="6" VerticalAlignment="Center">
+                                        <Border x:Name="VuLeftBar" CornerRadius="3" Background="{StaticResource MdPrimary}" RenderTransformOrigin="0,0.5">
+                                            <Border.RenderTransform><ScaleTransform x:Name="LeftLevel" ScaleX="0"/></Border.RenderTransform>
+                                        </Border>
+                                    </Border>
+                                </DockPanel>
+                                <DockPanel Margin="10,0,0,0">
+                                    <TextBlock Text="R" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource MdOnTertiaryContainer}" Margin="0,0,9,0"/>
+                                    <Border Background="#354D58" CornerRadius="3" Height="6" VerticalAlignment="Center">
+                                        <Border x:Name="VuRightBar" CornerRadius="3" Background="{StaticResource MdOnTertiaryContainer}" RenderTransformOrigin="0,0.5">
+                                            <Border.RenderTransform><ScaleTransform x:Name="RightLevel" ScaleX="0"/></Border.RenderTransform>
+                                        </Border>
+                                    </Border>
+                                </DockPanel>
+                            </UniformGrid>
                         </StackPanel>
                     </Border>
 
-                    <!-- 3. Connected iPad Devices & LAN Info Card -->
-                    <Border Style="{StaticResource MdCard}" Margin="0,0,0,14">
+                    <Border Style="{StaticResource MdCard}" Padding="20,10,20,8">
                         <StackPanel>
-                            <Grid Margin="0,0,0,12">
-                                <TextBlock Text="已连接的 iPad / 接收端" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource MdPrimary}" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="ClientCountText" Text="0 台在线" FontSize="12" Foreground="{StaticResource MdOnSurfaceVariant}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            <Grid>
+                                <TextBlock x:Name="SourceLabel" Text="音频来源" Style="{StaticResource MdHeading}"/>
+                                <Button Style="{StaticResource MdIconButton}" HorizontalAlignment="Right" Click="RefreshDevicesBtn_Click"
+                                        AutomationProperties.Name="刷新设备" ToolTip="刷新设备">
+                                    <Path Data="M16 7 A8 8 0 1 0 16 13 M16 1 V7 H10" Stroke="{StaticResource MdPrimary}"
+                                          StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                                </Button>
                             </Grid>
+                            <ComboBox x:Name="DeviceComboBox" Height="44" Style="{StaticResource MdDevicePicker}"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=SourceLabel}" Margin="0,4,0,12"
+                                      SelectionChanged="DeviceComboBox_SelectionChanged"/>
+                            <DockPanel>
+                                <Button x:Name="MuteBtn" DockPanel.Dock="Right" Content="静音" MinWidth="80"
+                                        Style="{StaticResource MdTonalButton}" Click="MuteBtn_Click"/>
+                                <TextBlock x:Name="GainTitle" Text="推流音量" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="GainLabel" Text="100%" Foreground="{StaticResource MdPrimary}"
+                                           Margin="10,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                            </DockPanel>
+                            <Slider x:Name="GainSlider" Style="{StaticResource MdSlider}" Minimum="0" Maximum="150"
+                                    Value="100" LargeChange="5" AutomationProperties.LabeledBy="{Binding ElementName=GainTitle}"
+                                    ValueChanged="GainSlider_ValueChanged"/>
+                        </StackPanel>
+                    </Border>
 
-                            <StackPanel x:Name="ClientsPanel" Margin="0,0,0,14">
-                                <Border Background="{StaticResource MdSurfaceContainerHigh}" CornerRadius="16" Padding="14,12">
-                                    <TextBlock Text="等待 iPad 连接... 请在 iPad 打开 AirSpeaker App 自动发现，或访问下方网页地址。"
-                                               FontSize="12" Foreground="{StaticResource MdOnSurfaceVariant}" TextWrapping="Wrap"/>
-                                </Border>
-                            </StackPanel>
-
-                            <Border Background="{StaticResource MdSurfaceContainerHigh}" CornerRadius="16" Padding="14,10">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource MdCard}" Padding="20,16">
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="接收设备" Style="{StaticResource MdHeading}"/>
+                                <TextBlock x:Name="ClientCountText" Style="{StaticResource MdCaption}" Text="0 台在线"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                            </Grid>
+                            <TextBlock Text="在同一局域网内打开 AirSpeaker，或用 Safari 访问下方地址。" TextWrapping="Wrap" Margin="0,9,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MdCaption}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasItems, ElementName=ClientsPanel}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ItemsControl x:Name="ClientsPanel">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,12,0,0">
+                                            <Border DockPanel.Dock="Right" Background="{StaticResource MdTertiaryContainer}"
+                                                    VerticalAlignment="Center" CornerRadius="12" Padding="10,4">
+                                                <TextBlock Text="{Binding Type}" Foreground="{StaticResource MdOnTertiaryContainer}" FontSize="12"/>
+                                            </Border>
+                                            <StackPanel Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Endpoint}" Style="{StaticResource MdCaption}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border Background="{StaticResource MdSurfaceContainerHigh}" CornerRadius="14" Padding="14,10" Margin="0,14,0,0">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="复制" MinWidth="74" Style="{StaticResource MdTonalButton}"
+                                            AutomationProperties.Name="复制网页地址" Click="CopyUrlBtn_Click"/>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="局域网 IP / Safari 网页版地址" FontSize="11" Foreground="{StaticResource MdOnSurfaceVariant}"/>
-                                        <TextBlock x:Name="WebUrlText" Text="http://192.168.1.95:8080" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource MdOnPrimaryContainer}" Margin="0,2,0,0"/>
+                                        <TextBlock Text="网页地址" Style="{StaticResource MdCaption}"/>
+                                        <TextBlock x:Name="WebUrlText" FontSize="15" FontWeight="SemiBold" Margin="0,2,8,0"
+                                                   Foreground="{StaticResource MdOnPrimaryContainer}" TextWrapping="Wrap"/>
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="复制" Style="{StaticResource MdTonalButton}" Padding="14,7" Click="CopyUrlBtn_Click"/>
-                                </Grid>
+                                </DockPanel>
                             </Border>
                         </StackPanel>
                     </Border>
 
-                    <!-- 4. System Settings Card (AutoStart & Tray) -->
-                    <Border Style="{StaticResource MdCard}">
+                    <Border x:Name="MicrophoneCard" Style="{StaticResource MdCard}" Padding="20,10,20,16">
                         <StackPanel>
-                            <TextBlock Text="系统与启动设置" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource MdPrimary}" Margin="0,0,0,14"/>
-
-                            <Grid Margin="0,0,0,14">
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="Windows 开机自启动" FontSize="14" Foreground="{StaticResource MdOnSurface}"/>
-                                    <TextBlock Text="开机后自动在系统托盘静默运行" FontSize="11" Foreground="{StaticResource MdOnSurfaceVariant}" Margin="0,2,0,0"/>
-                                </StackPanel>
-                                <CheckBox x:Name="AutoStartSwitch" Style="{StaticResource MdSwitch}" HorizontalAlignment="Right" Checked="AutoStartSwitch_Changed" Unchecked="AutoStartSwitch_Changed"/>
-                            </Grid>
-
-                            <Grid Margin="0,0,0,14">
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="启动软件后自动开始推流" FontSize="14" Foreground="{StaticResource MdOnSurface}"/>
-                                    <TextBlock Text="打开即可被 iPad 自动连接出声" FontSize="11" Foreground="{StaticResource MdOnSurfaceVariant}" Margin="0,2,0,0"/>
-                                </StackPanel>
-                                <CheckBox x:Name="AutoStreamSwitch" Style="{StaticResource MdSwitch}" HorizontalAlignment="Right" Checked="SettingSwitch_Changed" Unchecked="SettingSwitch_Changed"/>
-                            </Grid>
-
-                            <Grid>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="点击关闭时最小化到托盘" FontSize="14" Foreground="{StaticResource MdOnSurface}"/>
-                                    <TextBlock Text="保持后台持续向 iPad 推送音频" FontSize="11" Foreground="{StaticResource MdOnSurfaceVariant}" Margin="0,2,0,0"/>
-                                </StackPanel>
-                                <CheckBox x:Name="TrayOnCloseSwitch" Style="{StaticResource MdSwitch}" HorizontalAlignment="Right" Checked="SettingSwitch_Changed" Unchecked="SettingSwitch_Changed"/>
-                            </Grid>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource MdIconButton}" Click="RefreshDevicesBtn_Click"
+                                        AutomationProperties.Name="刷新虚拟音频线" ToolTip="刷新虚拟音频线">
+                                    <Path Data="M16 7 A8 8 0 1 0 16 13 M16 1 V7 H10" Stroke="{StaticResource MdPrimary}"
+                                          StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                                </Button>
+                                <TextBlock x:Name="MicrophoneLabel" Text="iPad 麦克风" Style="{StaticResource MdHeading}"/>
+                                <TextBlock x:Name="MicrophoneStatusText" Style="{StaticResource MdCaption}" Margin="12,0,4,0"
+                                           VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Right" AutomationProperties.LiveSetting="Polite"/>
+                            </DockPanel>
+                            <ComboBox x:Name="MicrophoneComboBox" Height="44" Style="{StaticResource MdDevicePicker}" Margin="0,4,0,10"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=MicrophoneLabel}"
+                                      AutomationProperties.HelpText="{Binding Text, ElementName=MicrophoneHint}"
+                                      SelectionChanged="MicrophoneComboBox_SelectionChanged"/>
+                            <TextBlock x:Name="MicrophoneHint" Style="{StaticResource MdCaption}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
+                    <Border x:Name="SettingsCard" Style="{StaticResource MdCard}" Padding="20,6" Margin="0">
+                        <StackPanel>
+                            <ToggleButton x:Name="ShowSettings" Height="44" FocusVisualStyle="{StaticResource MdFocus}" Cursor="Hand"
+                                          AutomationProperties.Name="启动与后台" Checked="ShowSettings_Checked">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Grid Background="Transparent">
+                                            <TextBlock Text="启动与后台" Style="{StaticResource MdHeading}" Foreground="{StaticResource MdOnSurface}"/>
+                                            <Path x:Name="Chevron" Data="M0 0 L6 6 12 0" Stroke="{StaticResource MdPrimary}" StrokeThickness="2"
+                                                  RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Right" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Chevron" Property="RenderTransform">
+                                                    <Setter.Value><RotateTransform Angle="180"/></Setter.Value>
+                                                </Setter>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <StackPanel>
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsChecked, ElementName=ShowSettings}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <CheckBox x:Name="AutoStartSwitch" Style="{StaticResource MdSwitch}" Content="登录 Windows 时启动到托盘"
+                                          Checked="AutoStartSwitch_Changed" Unchecked="AutoStartSwitch_Changed"/>
+                                <CheckBox x:Name="AutoStreamSwitch" Style="{StaticResource MdSwitch}" Content="启动后自动推流"
+                                          Checked="SettingSwitch_Changed" Unchecked="SettingSwitch_Changed"/>
+                                <CheckBox x:Name="TrayOnCloseSwitch" Style="{StaticResource MdSwitch}" Content="关闭窗口时最小化到托盘"
+                                          Checked="SettingSwitch_Changed" Unchecked="SettingSwitch_Changed"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>

@@ -21,6 +21,12 @@ jobs:
         working-directory: ipad-app
         run: xcodegen generate
 
+      - name: Test microphone packet format
+        working-directory: ipad-app
+        run: |
+          swiftc AirSpeaker/MicEncoder.swift Tests/MicEncoderTest.swift -o "$RUNNER_TEMP/test-mic"
+          "$RUNNER_TEMP/test-mic"
+
       - name: Build unsigned AirSpeaker.app
         working-directory: ipad-app
         run: |
@@ -35,11 +41,12 @@ jobs:
             CODE_SIGNING_IDENTITY="" \
             clean build
 
-      - name: Verify UIBackgroundModes in Info.plist
+      - name: Verify audio modes and permission text in Info.plist
         working-directory: ipad-app
         run: |
-          plutil -p build/Build/Products/Release-iphoneos/AirSpeaker.app/Info.plist
-          plutil -p build/Build/Products/Release-iphoneos/AirSpeaker.app/Info.plist | grep -q '"audio"'
+          plist=build/Build/Products/Release-iphoneos/AirSpeaker.app/Info.plist
+          test "$(plutil -extract UIBackgroundModes.0 raw "$plist")" = audio
+          test -n "$(plutil -extract NSMicrophoneUsageDescription raw "$plist")"
 
       - name: Package unsigned IPA
         working-directory: ipad-app

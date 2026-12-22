@@ -18,7 +18,7 @@ public sealed class AudioStreamingService : IDisposable
     public int WebPort { get; }
     public string HostName { get; } = Environment.MachineName;
     public WasapiLoopbackCapture Capture { get; }
-    public UdpAudioServer UdpServer { get; }
+    private readonly CancellationTokenSource _discovery = new();
     public WebAudioHub WebHub { get; }
 
     private WebApplication? _webApp;
@@ -27,18 +27,40 @@ public sealed class AudioStreamingService : IDisposable
     public AudioStreamingService(int webPort = 8080)
     {
         WebPort = webPort;
-        UdpServer = new UdpAudioServer();
         WebHub = new WebAudioHub();
-        Capture = new WasapiLoopbackCapture((pcm, len) =>
+        Capture = new WasapiLoopbackCapture(WebHub);
+    }
+
+    private async Task AnnounceAsync(CancellationToken ct)
+    {
+        using var socket = new UdpClient { EnableBroadcast = true };
+        var destination = new IPEndPoint(IPAddress.Broadcast, 5556);
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(1200));
+        try
         {
-            UdpServer.BroadcastAudioFrame(pcm, len);
-            WebHub.BroadcastPcm(pcm, len);
-        });
+            do
+            {
+                try
+                {
+                    var data = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+                    {
+                        magic = "WAA_DISCOVER", name = HostName, ip = GetPrimaryLanIp(),
+                        udpPort = WasapiLoopbackCapture.AudioPort, webPort = WebPort,
+                        sampleRate = WasapiLoopbackCapture.TargetSampleRate, channels = WasapiLoopbackCapture.TargetChannels
+                    });
+                    await socket.SendAsync(data, destination, ct);
+                }
+                catch (SocketException) { /* Network adapter unavailable; retry next beacon. */ }
+                catch (NetworkInformationException) { }
+            } while (await timer.WaitForNextTickAsync(ct));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
 
     public void StartNetworkServers()
     {
-        UdpServer.Start(HostName, GetPrimaryLanIp, WebPort);
+        var token = _discovery.Token;
+        _ = Task.Run(() => AnnounceAsync(token));
 
         var wwwrootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot");
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -65,8 +87,8 @@ public sealed class AudioStreamingService : IDisposable
             primaryIp = GetPrimaryLanIp(),
             sampleRate = WasapiLoopbackCapture.TargetSampleRate,
             channels = WasapiLoopbackCapture.TargetChannels,
-            udpPort = UdpAudioServer.AudioPort,
-            udpClients = UdpServer.ClientCount,
+            udpPort = WasapiLoopbackCapture.AudioPort,
+            udpClients = Capture.GetClients().Count,
             webClients = WebHub.ClientCount,
             captureStatus = Capture.Status,
             isStreaming = Capture.IsRunning
@@ -91,7 +113,7 @@ public sealed class AudioStreamingService : IDisposable
     public List<ConnectedClientInfo> GetAllClients()
     {
         var list = new List<ConnectedClientInfo>();
-        list.AddRange(UdpServer.GetClients());
+        list.AddRange(Capture.GetClients());
         list.AddRange(WebHub.GetClients());
         return list;
     }
@@ -128,7 +150,8 @@ public sealed class AudioStreamingService : IDisposable
     public void Dispose()
     {
         Capture.Dispose();
-        UdpServer.Dispose();
+        _discovery.Cancel();
+        _discovery.Dispose();
         using var cts = new CancellationTokenSource(1000);
         try { _webApp?.StopAsync(cts.Token).GetAwaiter().GetResult(); } catch { }
         try { _webApp?.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch { }

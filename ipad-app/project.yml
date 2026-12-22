@@ -17,8 +17,8 @@ targets:
       properties:
         CFBundleDevelopmentRegion: zh_CN
         CFBundleDisplayName: AirSpeaker
-        CFBundleShortVersionString: "1.1.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.2.0"
+        CFBundleVersion: "3"
         LSRequiresIPhoneOS: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -35,12 +35,14 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSLocalNetworkUsageDescription: "AirSpeaker 需要局域网权限，以通过 Wi-Fi 自动发现并低延迟接收 Windows 电脑的实时音频。"
+        NSMicrophoneUsageDescription: "仅在你开启电脑麦克风时，将语音通过局域网发送到已连接的 Windows 电脑。"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.airspeaker.ipad
         PRODUCT_NAME: AirSpeaker
-        MARKETING_VERSION: "1.1.0"
-        CURRENT_PROJECT_VERSION: "2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "1.2.0"
+        CURRENT_PROJECT_VERSION: "3"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.9"
         CODE_SIGNING_ALLOWED: "NO"

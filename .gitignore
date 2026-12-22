@@ -1,5 +1,6 @@
 windows-sender/bin/
 windows-sender/obj/
+audio-core/target/
 ipad-app/build/
 ipad-app/*.xcodeproj/
 ipad-app/Payload/

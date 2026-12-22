@@ -2,248 +2,421 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>AirSpeaker — MD3 无线音响</title>
+  <meta name="theme-color" content="#10141C" />
+  <title>AirSpeaker · 网页接收端</title>
   <style>
-    :root {
-      --md-surface: #111318;
-      --md-surface-container: #1d2026;
-      --md-surface-high: #282a30;
-      --md-primary: #a8c7fa;
-      --md-on-primary: #062e6f;
-      --md-primary-container: #004a77;
-      --md-on-primary-container: #d3e3fd;
-      --md-tertiary-container: #194a27;
-      --md-on-tertiary-container: #b7f3c2;
-      --md-error-container: #690005;
-      --md-on-error-container: #ffdad6;
-      --md-on-surface: #e2e2e9;
-      --md-on-surface-variant: #c4c6d0;
-    }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; }
     body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Roboto", sans-serif;
-      background: var(--md-surface);
-      color: var(--md-on-surface);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
+      margin: 0; background: #10141C; color: #eff1fc;
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      -webkit-text-size-adjust: 100%;
+      padding: 0;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
-    .container { width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 14px; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px; }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .logo {
-      width: 42px; height: 42px; border-radius: 14px;
-      background: var(--md-primary-container); color: var(--md-primary);
-      display: grid; place-items: center; font-size: 20px; font-weight: 700;
+    main { width: 100%; max-width: 600px; margin: auto; padding: 22px 16px; }
+    h1, h2, p, dl, dd { margin: 0; }
+    button, input { cursor: pointer; font: inherit; color: inherit; touch-action: manipulation; }
+    button:focus, input:focus { outline: 3px solid #74E1CD; outline-offset: 4px; }
+    button:focus:not(:focus-visible), input:focus:not(:focus-visible) { outline: none; }
+    header, .row, .chip, button, label, .source, footer, .stats { display: flex; align-items: center; }
+    header { margin: 0 4px 20px; }
+    .logo { border-radius: 14px; background: #B8C4FF; margin-right: 12px; flex-shrink: 0; }
+    h1 { font-size: 23px; letter-spacing: -0.6px; }
+    .chip { font-weight: 600; font-size: 13px; color: #c7cfe1; margin-left: auto;
+      background: #252c3a; border-radius: 24px; padding: 7px 13px; white-space: nowrap; }
+    .chip:before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; }
+    .chip.live { background: #153c3d; color: #74E1CD; }
+    .chip.error { background: #613337; color: #ffdad6; }
+    .hero {
+      overflow: hidden; border-radius: 28px; text-align: center;
+      background: linear-gradient(132deg, #2c3559, #1e2940 55%, #193338);
+      padding: 24px 0 20px;
     }
-    .brand h1 { margin: 0; font-size: 20px; font-weight: 600; }
-    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--md-on-surface-variant); }
-    .chip {
-      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      background: var(--md-surface-high); color: var(--md-on-surface-variant);
+    h2 { font-size: 27px; letter-spacing: -0.5px; line-height: 1.3; }
+    .source { justify-content: center; color: #d1d8ed; font-size: 14px; margin: 6px 20px 0; }
+    .source svg, label svg, footer svg { flex-shrink: 0; margin-right: 9px; color: #B8C4FF; }
+    #address { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .art {
+      overflow: hidden; height: 148px;
+      background: radial-gradient(ellipse closest-side at 38% 50%, rgba(101, 81, 255, .34), transparent),
+                  radial-gradient(ellipse closest-side at 69% 50%, rgba(67, 201, 217, .2), transparent);
     }
-    .chip.live { background: var(--md-tertiary-container); color: var(--md-on-tertiary-container); }
-    .card {
-      background: var(--md-surface-container);
-      border-radius: 26px; padding: 22px;
-      border: 1px solid rgba(255,255,255,0.06);
+    .art svg { display: block; width: 100%; height: 100%; }
+    #wave { transition: transform .12s ease-out; transform-origin: center; }
+    button {
+      justify-content: center; padding: 0 28px; margin: 0 auto; width: 76%; max-width: 280px;
+      border: 0; min-height: 56px; border-radius: 40px; background: #B8C4FF; color: #18295f;
+      font-weight: 600; font-size: 17px; transition: transform .15s;
     }
-    .hero.live { background: var(--md-primary-container); }
-    .power-btn {
-      width: 100%; padding: 18px; border: none; border-radius: 20px;
-      font-size: 16px; font-weight: 600; cursor: pointer;
-      background: var(--md-primary); color: var(--md-on-primary);
-      transition: transform 0.12s ease, opacity 0.15s ease;
+    button svg { margin-right: 10px; }
+    .stop, .active .play { display: none; }
+    .active .stop { display: block; }
+    button.active { background: #dfe4ff; }
+    button:hover { box-shadow: inset 0 0 0 40px rgba(24, 41, 95, .08); }
+    button:active { transform: scale(.97); }
+    .message { font-size: 14px; margin: 14px 20px 0; color: #e0e6fc; }
+    .message:empty { display: none; }
+    .stats { margin-top: 24px; font-variant-numeric: tabular-nums; }
+    .stats div { width: 33.333%; }
+    .stats div + div { border-left: 1px solid rgba(210, 222, 255, .18); }
+    dt { font-size: 13px; color: #c2cbe1; }
+    dd { font-size: 17px; font-weight: 600; margin-top: 3px; }
+    .controls { margin: 14px 0 0; background: #1a1f2a; border-radius: 24px; padding: 21px 22px; }
+    .control + .control { margin-top: 18px; }
+    .row { justify-content: space-between; font-weight: 600; }
+    .value { color: #B8C4FF; font-variant-numeric: tabular-nums; }
+    .limits { font-size: 13px; font-weight: 400; color: #bbc3d6; }
+    input[type=range] {
+      -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 48px;
+      background: transparent; margin: 0; padding: 0; border: none; accent-color: #B8C4FF;
     }
-    .power-btn:active { transform: scale(0.98); }
-    .power-btn.active { background: var(--md-error-container); color: var(--md-on-error-container); }
-    .slider-block { margin-top: 18px; }
-    .slider-block:first-child { margin-top: 0; }
-    .row { display: flex; justify-content: space-between; font-size: 13px; color: var(--md-on-surface-variant); margin-bottom: 8px; }
-    .row strong { color: var(--md-on-surface); }
-    input[type="range"] { width: 100%; accent-color: var(--md-primary); height: 6px; }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
-    .stat { background: rgba(255,255,255,0.06); border-radius: 16px; padding: 12px 8px; text-align: center; }
-    .stat .label { font-size: 11px; color: var(--md-on-surface-variant); }
-    .stat .value { font-size: 16px; font-weight: 700; margin-top: 4px; }
-    .tip { font-size: 12px; line-height: 1.6; color: var(--md-on-surface-variant); margin: 0; }
+    input[type=range]::-webkit-slider-runnable-track {
+      height: 10px; border-radius: 8px; background: #41495d;
+      background: linear-gradient(to right, #B8C4FF var(--level), #41495d var(--level));
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 6px; height: 32px; margin-top: -11px; border-radius: 4px;
+      background: #B8C4FF; box-shadow: 0 0 0 4px #1a1f2a;
+    }
+    input[type=range]::-moz-range-track { height: 10px; background: #41495d; border-radius: 8px; }
+    input[type=range]::-moz-range-progress { height: 10px; background: #B8C4FF; border-radius: 8px; }
+    input[type=range]::-moz-range-thumb {
+      width: 6px; height: 32px; border: none; border-radius: 4px;
+      background: #B8C4FF; box-shadow: 0 0 0 4px #1a1f2a;
+    }
+    footer { color: #bbc3d6; font-size: 13px; align-items: flex-start; margin: 18px 10px 0; }
+    footer svg { margin-top: 1px; }
+    @media (max-width: 360px) {
+      main { padding: 14px 10px; }
+      .art { height: 116px; }
+      .controls { padding: 18px; }
+      dd { font-size: 15px; }
+    }
+    @media (min-width: 740px) {
+      main { max-width: 1056px; padding: 5vh 32px 32px; }
+      header { margin: 0 0 26px; }
+      .logo { width: 48px; height: 48px; border-radius: 16px; }
+      h1 { font-size: 29px; }
+      h2 { font-size: 36px; }
+      .chip { font-size: 14px; padding: 9px 16px; }
+      .hero { padding: 0 0 28px; border-radius: 32px; }
+      .banner { position: relative; text-align: left; padding: 46px 0 40px 5%; }
+      .source { margin: 10px 0 0; justify-content: flex-start; max-width: 40%; font-size: 16px; }
+      .art { position: absolute; right: 0; top: 0; bottom: 0; height: auto; width: 59%; }
+      button { margin: 36px 0 0; width: 190px; }
+      .stats { margin: 0 5%; padding-top: 24px; border-top: 1px solid rgba(210, 222, 255, .18); }
+      .message { margin: 0 5% 20px; }
+      dt { font-size: 14px; }
+      dd { font-size: 22px; }
+      .controls { margin-top: 20px; display: flex; padding: 30px 0; }
+      .control { width: 50%; padding: 0 4%; }
+      .control + .control { margin: 0; border-left: 1px solid #363e50; }
+      label, .value { font-size: 18px; }
+      input[type=range] { height: 56px; }
+      footer { justify-content: center; font-size: 14px; margin-top: 24px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button, #wave { transition: none; transform: none !important; }
+    }
   </style>
 </head>
 <body>
-  <div class="container">
-    <div class="topbar">
-      <div class="brand">
-        <div class="logo">♫</div>
-        <div>
-          <h1>AirSpeaker</h1>
-          <p>MD3 网页无线音响</p>
+  <main>
+    <header>
+      <svg class="logo" width="42" height="42" viewBox="0 0 42 42" aria-hidden="true">
+        <path d="M9 18v6 M15 13v16 M21 9v24 M27 15v12 M33 19v4" stroke="#18295f" stroke-width="3.5" stroke-linecap="round"/>
+      </svg>
+      <h1>AirSpeaker</h1>
+      <span id="statusBadge" class="chip" role="status">未连接</span>
+    </header>
+    <section class="hero" id="heroCard" aria-labelledby="sourceTitle">
+      <div class="banner">
+        <h2 id="sourceTitle">Windows 音频</h2>
+        <p class="source">
+          <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4 M7 21h10"/>
+          </svg>
+          <span id="address">WinAirAudio</span>
+        </p>
+        <div class="art" aria-hidden="true">
+          <svg viewBox="0 0 480 180" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="ink">
+                <stop stop-color="#a49aff" stop-opacity="0"/>
+                <stop offset=".15" stop-color="#958aff"/>
+                <stop offset=".4" stop-color="#ccd5ff"/>
+                <stop offset=".6" stop-color="#83d5ff"/>
+                <stop offset=".86" stop-color="#74E1CD"/>
+                <stop offset="1" stop-color="#74E1CD" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <g id="specks" fill="#c7d5ff"></g>
+            <g id="wave">
+              <g id="strands" fill="none" stroke="url(#ink)" transform="translate(0 20) scale(1 1.4)"></g>
+            </g>
+          </svg>
         </div>
+        <button type="button" id="toggleBtn">
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
+            <path class="play" d="M5 4Q5 2 7 3L19 10Q21 11 19 12L7 19Q5 20 5 18Z"/>
+            <rect class="stop" x="4" y="4" width="14" height="14" rx="3"/>
+          </svg>
+          <span id="toggleLabel">开始接收</span>
+        </button>
       </div>
-      <span id="statusBadge" class="chip">未连接</span>
-    </div>
-
-    <div id="heroCard" class="card hero">
-      <button id="toggleBtn" class="power-btn">点击开始接收 Windows 音频</button>
-      <div class="stats">
-        <div class="stat"><div class="label">当前缓冲</div><div id="bufStat" class="value">0 ms</div></div>
-        <div class="stat"><div class="label">引擎模式</div><div id="modeStat" class="value">--</div></div>
-        <div class="stat"><div class="label">采样率</div><div class="value">48 kHz</div></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="slider-block">
-        <div class="row"><span>目标缓冲延迟</span><strong id="latencyVal">35 ms</strong></div>
-        <input id="latencySlider" type="range" min="15" max="200" step="5" value="35" />
-      </div>
-      <div class="slider-block">
-        <div class="row"><span>音量增益</span><strong id="volumeVal">100%</strong></div>
+      <p id="message" class="message" role="status"></p>
+      <dl class="stats">
+        <div><dt>当前缓冲</dt><dd id="bufStat">0 ms</dd></div>
+        <div><dt>音频引擎</dt><dd id="modeStat">—</dd></div>
+        <div><dt>采样率</dt><dd>48 kHz</dd></div>
+      </dl>
+    </section>
+    <section class="controls" aria-label="播放设置">
+      <div class="control">
+        <div class="row">
+          <label for="volumeSlider">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+              <path d="M3 9H7L12 5V19L7 15H3Z M16 9Q19 12 16 15 M19 6Q25 12 19 18"/>
+            </svg>
+            音量增益
+          </label>
+          <span class="value" id="volumeVal">100%</span>
+        </div>
         <input id="volumeSlider" type="range" min="0" max="150" step="5" value="100" />
+        <div class="row limits" aria-hidden="true"><span>静音</span><span>150%</span></div>
       </div>
-    </div>
-
-    <div class="card">
-      <p class="tip">提示：网页版适合快速试听；如需<strong>自动配对 + 后台/息屏持续播放 + 锁屏控制</strong>，请安装配套的 <strong>AirSpeaker 原生 iPad App (.ipa)</strong>。</p>
-    </div>
-  </div>
+      <div class="control">
+        <div class="row">
+          <label for="latencySlider">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="13.5" r="8"/><path d="M10 2H14 M18 7L20 5 M12 9V14"/>
+            </svg>
+            目标缓冲
+          </label>
+          <span class="value" id="latencyVal">35 ms</span>
+        </div>
+        <input id="latencySlider" type="range" min="15" max="200" step="5" value="35" />
+        <div class="row limits" aria-hidden="true"><span>低延迟</span><span>更稳定</span></div>
+      </div>
+    </section>
+    <footer>
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <rect x="3" y="1.5" width="14" height="17" rx="2.5"/><path d="M8 15.5H12"/>
+      </svg>
+      <p>使用 AirSpeaker iPad 版，可自动配对、后台播放和锁屏控制。</p>
+    </footer>
+  </main>
 
   <script>
-    const toggleBtn = document.getElementById('toggleBtn');
-    const heroCard = document.getElementById('heroCard');
-    const statusBadge = document.getElementById('statusBadge');
-    const latencySlider = document.getElementById('latencySlider');
-    const latencyVal = document.getElementById('latencyVal');
-    const volumeSlider = document.getElementById('volumeSlider');
-    const volumeVal = document.getElementById('volumeVal');
-    const bufStat = document.getElementById('bufStat');
-    const modeStat = document.getElementById('modeStat');
+    // Keep the receiver usable on older iPads without async functions or AudioWorklet.
+    'use strict';
+    function byId(id) { return document.getElementById(id); }
+    var toggleBtn = byId('toggleBtn'), statusBadge = byId('statusBadge');
+    var latencySlider = byId('latencySlider'), volumeSlider = byId('volumeSlider');
+    var bufStat = byId('bufStat'), modeStat = byId('modeStat'), wave = byId('wave');
+    var ws, audioCtx, workletNode, scriptNode, fallbackRing, monitor;
+    var lastPacket = 0, lastFrame = 0;
+    if (location.host) byId('address').textContent = location.host;
 
-    let isRunning = false, ws = null, audioCtx = null, workletNode = null, scriptNode = null, fallbackRing = null;
-
-    class FallbackRing {
-      constructor(targetMs) {
-        this.capacity = 24000;
-        this.left = new Float32Array(this.capacity);
-        this.right = new Float32Array(this.capacity);
-        this.writeIdx = 0; this.readIdx = 0; this.available = 0;
-        this.priming = true; this.gain = 1.0;
-        this.setTargetMs(targetMs);
+    function drawWave() {
+      function svg(parent, tag, attrs) {
+        var node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (var key in attrs) node.setAttribute(key, attrs[key]);
+        byId(parent).appendChild(node);
       }
-      setTargetMs(ms) {
-        this.targetFrames = Math.max(480, Math.round((ms / 1000) * 48000));
-        this.maxFrames = this.targetFrames + 1920;
+      for (var n = 1; n <= 84; n++) {
+        svg('specks', 'circle', { cx: (n * 73 % 97) * 4.9, cy: 10 + (n * n * 57 % 101) * 1.6,
+          r: n % 8 ? 0.75 : 1.4, opacity: 0.18 + (n % 6) * 0.06 });
       }
-      pushInt16(int16) {
-        const frames = int16.length >> 1;
-        for (let i = 0; i < frames; i++) {
-          if (this.available >= this.capacity) { this.readIdx = (this.readIdx + 1) % this.capacity; this.available--; }
-          this.left[this.writeIdx] = int16[i * 2] / 32768.0;
-          this.right[this.writeIdx] = int16[i * 2 + 1] / 32768.0;
-          this.writeIdx = (this.writeIdx + 1) % this.capacity;
-          this.available++;
-        }
-        if (this.available > this.maxFrames) {
-          const drop = this.available - this.targetFrames;
-          this.readIdx = (this.readIdx + drop) % this.capacity;
-          this.available -= drop;
-        }
-      }
-      pull(outL, outR) {
-        const len = outL.length;
-        if (this.priming) {
-          if (this.available < this.targetFrames) { outL.fill(0); outR.fill(0); return; }
-          this.priming = false;
-        }
-        const g = this.gain;
-        for (let i = 0; i < len; i++) {
-          if (this.available > 0) {
-            outL[i] = this.left[this.readIdx] * g;
-            outR[i] = this.right[this.readIdx] * g;
-            this.readIdx = (this.readIdx + 1) % this.capacity;
-            this.available--;
-          } else { outL[i] = 0; outR[i] = 0; this.priming = true; }
-        }
+      for (var i = 0; i <= 24; i++) {
+        var t = i / 24, strength = t * t * t;
+        var a = ['M0 53 C86 53 115', 118 - 26*t, 206, 54 - 28*t, 'C293', -8 - 21*t,
+          326, 116 - 36*t, 418, 59 - 22*t, 'Q452 30 480 50'];
+        var b = ['M0 53 C115 56 96', -6 + 30*t, 211, 47 + 23*t, 'C326', 105 + 40*t,
+          326, -26 + 38*t, 480, 45 + 14*t];
+        svg('strands', 'path', { d: a.concat(b).join(' '), 'stroke-width': 0.65 + strength,
+          opacity: 0.18 + 0.64 * strength });
       }
     }
+    drawWave();
 
+    function FallbackRing(targetMs) {
+      this.capacity = 24000;
+      this.left = new Float32Array(this.capacity);
+      this.right = new Float32Array(this.capacity);
+      this.writeIdx = 0; this.readIdx = 0; this.available = 0;
+      this.priming = true; this.gain = 1.0;
+      this.setTargetMs(targetMs);
+    }
+    FallbackRing.prototype.setTargetMs = function (ms) {
+      this.targetFrames = Math.max(480, Math.round((ms / 1000) * 48000));
+      this.maxFrames = this.targetFrames + 1920;
+    };
+    FallbackRing.prototype.pushInt16 = function (int16) {
+      var frames = int16.length >> 1;
+      for (var i = 0; i < frames; i++) {
+        if (this.available >= this.capacity) { this.readIdx = (this.readIdx + 1) % this.capacity; this.available--; }
+        this.left[this.writeIdx] = int16[i * 2] / 32768.0;
+        this.right[this.writeIdx] = int16[i * 2 + 1] / 32768.0;
+        this.writeIdx = (this.writeIdx + 1) % this.capacity;
+        this.available++;
+      }
+      if (this.available > this.maxFrames) {
+        var drop = this.available - this.targetFrames;
+        this.readIdx = (this.readIdx + drop) % this.capacity;
+        this.available -= drop;
+      }
+    };
+    FallbackRing.prototype.pull = function (outL, outR) {
+      if (this.priming) {
+        if (this.available < this.targetFrames) { outL.fill(0); outR.fill(0); return; }
+        this.priming = false;
+      }
+      for (var i = 0; i < outL.length; i++) {
+        if (this.available > 0) {
+          outL[i] = this.left[this.readIdx] * this.gain;
+          outR[i] = this.right[this.readIdx] * this.gain;
+          this.readIdx = (this.readIdx + 1) % this.capacity;
+          this.available--;
+        } else { outL[i] = 0; outR[i] = 0; this.priming = true; }
+      }
+    };
+
+    function updateSlider(slider, output, suffix) {
+      var text = slider.value + suffix;
+      byId(output).textContent = text;
+      slider.setAttribute('aria-valuetext', text);
+      slider.style.setProperty('--level', (slider.value - slider.min) * 100 / (slider.max - slider.min) + '%');
+    }
     function updateConfig() {
-      const targetMs = Number(latencySlider.value);
-      const gain = Number(volumeSlider.value) / 100;
-      latencyVal.textContent = `${targetMs} ms`;
-      volumeVal.textContent = `${volumeSlider.value}%`;
-      if (workletNode) workletNode.port.postMessage({ type: 'config', targetMs, gain });
+      var targetMs = Number(latencySlider.value), gain = Number(volumeSlider.value) / 100;
+      updateSlider(latencySlider, 'latencyVal', ' ms');
+      updateSlider(volumeSlider, 'volumeVal', '%');
+      if (workletNode) workletNode.port.postMessage({ type: 'config', targetMs: targetMs, gain: gain });
       if (fallbackRing) { fallbackRing.setTargetMs(targetMs); fallbackRing.gain = gain; }
     }
     latencySlider.addEventListener('input', updateConfig);
     volumeSlider.addEventListener('input', updateConfig);
+    updateConfig();
 
-    async function start() {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AudioCtx({ sampleRate: 48000, latencyHint: 'interactive' });
-      await audioCtx.resume();
-      const targetMs = Number(latencySlider.value);
-      const gain = Number(volumeSlider.value) / 100;
+    function setStatus(label, hint, style) {
+      statusBadge.textContent = label;
+      statusBadge.className = 'chip ' + (style || '');
+      byId('message').textContent = hint || '';
+    }
 
-      if (audioCtx.audioWorklet) {
-        await audioCtx.audioWorklet.addModule('/pcm-worklet.js');
-        workletNode = new AudioWorkletNode(audioCtx, 'pcm-ring-processor', { outputChannelCount: [2] });
-        workletNode.connect(audioCtx.destination);
-        workletNode.port.postMessage({ type: 'config', targetMs, gain });
-        workletNode.port.onmessage = (e) => { if (e.data.type === 'stats') bufStat.textContent = `${e.data.bufferMs} ms`; };
-        modeStat.textContent = 'Worklet';
-      } else {
-        fallbackRing = new FallbackRing(targetMs);
-        fallbackRing.gain = gain;
-        scriptNode = audioCtx.createScriptProcessor(512, 0, 2);
-        let tick = 0;
-        scriptNode.onaudioprocess = (ev) => {
-          fallbackRing.pull(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1));
-          if (++tick >= 12) { tick = 0; bufStat.textContent = `${Math.round((fallbackRing.available / 48000) * 1000)} ms`; }
-        };
-        scriptNode.connect(audioCtx.destination);
-        modeStat.textContent = 'HTTP 低延迟';
+    function receive(ev) {
+      if (!lastPacket) setStatus('接收中', '', 'live');
+      lastPacket = Date.now();
+      // Sample the incoming peak before transferring ownership of the PCM buffer.
+      var samples = null;
+      if (lastPacket - lastFrame >= 50 && !document.hidden) {
+        lastFrame = lastPacket;
+        samples = new Int16Array(ev.data);
+        var peak = 0;
+        for (var i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+        wave.style.transform = 'scaleY(' + (0.52 + 0.72 * Math.sqrt(peak / 32768)) + ')';
       }
+      if (workletNode) workletNode.port.postMessage({ type: 'pcm', buffer: ev.data }, [ev.data]);
+      else fallbackRing.pushInt16(samples || new Int16Array(ev.data));
+    }
 
-      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${location.host}/ws/audio`);
+    function connect() {
+      updateConfig();
+      var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(proto + '//' + location.host + '/ws/audio');
       ws.binaryType = 'arraybuffer';
-      ws.onopen = () => { statusBadge.textContent = '播放中'; statusBadge.classList.add('live'); heroCard.classList.add('live'); };
-      ws.onmessage = (ev) => {
-        if (workletNode) workletNode.port.postMessage({ type: 'pcm', buffer: ev.data }, [ev.data]);
-        else if (fallbackRing) fallbackRing.pushInt16(new Int16Array(ev.data));
+      ws.onopen = function () {
+        setStatus('已连接', '', 'live');
+        monitor = setInterval(function () {
+          if (Date.now() - lastPacket > 1500 && statusBadge.textContent !== '等待音频') {
+            lastPacket = 0;
+            wave.style.transform = '';
+            bufStat.textContent = '0 ms';
+            setStatus('等待音频', '请在 WinAirAudio 开始推流，并在电脑上播放声音。');
+          }
+        }, 1500);
       };
-      ws.onclose = () => { if (isRunning) stop(); };
-
-      isRunning = true;
-      toggleBtn.textContent = '停止接收';
-      toggleBtn.classList.add('active');
+      ws.onmessage = receive;
+      ws.onclose = function () { stop('与电脑的连接已断开，请检查局域网和 WinAirAudio。'); };
     }
 
-    function stop() {
-      isRunning = false;
-      if (ws) { try { ws.close(); } catch {} ws = null; }
-      if (workletNode) { try { workletNode.disconnect(); } catch {} workletNode = null; }
-      if (scriptNode) { try { scriptNode.disconnect(); } catch {} scriptNode = null; }
+    function useFallback(ctx) {
+      if (ctx !== audioCtx) return;
+      fallbackRing = new FallbackRing(Number(latencySlider.value));
+      scriptNode = ctx.createScriptProcessor(512, 0, 2);
+      var tick = 0;
+      scriptNode.onaudioprocess = function (ev) {
+        fallbackRing.pull(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1));
+        if (++tick >= 12) { tick = 0; bufStat.textContent = Math.round(fallbackRing.available / 48) + ' ms'; }
+      };
+      scriptNode.connect(ctx.destination);
+      modeStat.textContent = '兼容模式';
+    }
+
+    function start() {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      var ctx = audioCtx = new AudioCtx({ sampleRate: 48000, latencyHint: 'interactive' });
+      toggleBtn.className = 'active';
+      byId('toggleLabel').textContent = '停止接收';
+      setStatus('连接中');
+      Promise.resolve(ctx.resume && ctx.resume()).then(function () {
+        if (ctx !== audioCtx) return;
+        if (!ctx.audioWorklet || !window.AudioWorkletNode) return useFallback(ctx);
+        return ctx.audioWorklet.addModule('/pcm-worklet.js').then(function () {
+          if (ctx !== audioCtx) return;
+          workletNode = new AudioWorkletNode(ctx, 'pcm-ring-processor', { outputChannelCount: [2] });
+          workletNode.connect(ctx.destination);
+          workletNode.port.onmessage = function (e) {
+            if (e.data.type === 'stats') bufStat.textContent = e.data.bufferMs + ' ms';
+          };
+          modeStat.textContent = 'Worklet';
+        }, function () { useFallback(ctx); });
+      }).then(function () {
+        if (ctx === audioCtx) connect();
+      }).catch(function (err) {
+        if (ctx === audioCtx) stop('无法开始接收：' + err.message);
+      });
+    }
+
+    function stop(error) {
+      clearInterval(monitor);
+      if (ws) {
+        ws.onopen = ws.onmessage = ws.onclose = null;
+        ws.close();
+        ws = null;
+      }
+      if (workletNode) {
+        workletNode.port.onmessage = null;
+        workletNode.disconnect();
+        workletNode = null;
+      }
+      if (scriptNode) {
+        scriptNode.onaudioprocess = null;
+        scriptNode.disconnect();
+        scriptNode = null;
+      }
       fallbackRing = null;
-      if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; }
-      statusBadge.textContent = '未连接';
-      statusBadge.classList.remove('live');
-      heroCard.classList.remove('live');
-      toggleBtn.textContent = '点击开始接收 Windows 音频';
-      toggleBtn.classList.remove('active');
+      if (audioCtx && audioCtx.close) audioCtx.close();
+      audioCtx = null;
+      lastPacket = 0;
+      wave.style.transform = '';
+      setStatus(error ? '连接失败' : '未连接', error, error ? 'error' : '');
+      byId('toggleLabel').textContent = error ? '重新连接' : '开始接收';
+      toggleBtn.className = '';
       bufStat.textContent = '0 ms';
-      modeStat.textContent = '--';
+      modeStat.textContent = '—';
     }
 
-    toggleBtn.addEventListener('click', () => {
-      if (isRunning) stop();
-      else start().catch(err => { alert('启动失败: ' + err.message); stop(); });
+    toggleBtn.addEventListener('click', function () {
+      if (audioCtx) stop();
+      else {
+        try { start(); }
+        catch (err) { stop('无法启动音频，请检查浏览器是否支持 Web Audio。'); }
+      }
     });
   </script>
 </body>
